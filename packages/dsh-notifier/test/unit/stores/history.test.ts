@@ -21,7 +21,10 @@
  * 失败出口纪律：写入是 fire-and-forget，没有 Promise 的接收方，日志出口是**唯一**能观测失败的地方。
  * 故「写坏了要出声」与「写成了不许出声」两条都要有：只判前者，把 `!written.ok` 写反成恒真也绿。
  */
+// 只在故障注入时临时把 platform 转为 getter；加速退避但保留 pollUntil 的真实截止时间。
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -62,6 +65,16 @@ function entry(over: Partial<HistoryEntry> = {}): HistoryEntry {
 function writeHistoryFile(text: string): void {
   mkdirSync(dirname(historyFile), { recursive: true });
   writeFileSync(historyFile, text);
+}
+
+function writeChannelRow(title: string, channels: unknown[]): void {
+  writeHistoryFile(`${JSON.stringify({ ...entry({ title }), channels })}\n`);
+}
+
+function numberedRows(length: number): string {
+  return Array.from({ length }, (_, i) =>
+    JSON.stringify(entry({ ts: i + 1, title: `第${i + 1}条` })),
+  ).join("\n");
 }
 
 /** 文件里的非空行：写侧清理与滚动截断只能从磁盘上看出来。 */
@@ -166,15 +179,7 @@ function registerReadRoundtrips(): void {
   // 各写一遍渲染，而任何一处漏判都会让界面显示 undefined。
   it("旧行（reason 是散文）读回时收编成 reasonLegacy + detail：客户端只认一种形态", async () => {
     assemble();
-    writeHistoryFile(
-      `${JSON.stringify({
-        ts: Date.now(),
-        kind: "done",
-        title: "旧",
-        message: "正文",
-        channels: [{ channelId: "bark:phone", status: "failed", reason: "timeout" }],
-      })}\n`,
-    );
+    writeChannelRow("旧", [{ channelId: "bark:phone", status: "failed", reason: "timeout" }]);
 
     const records = await readHistory();
     expect(records).toHaveLength(1);
@@ -214,26 +219,16 @@ function registerReadNormalization(): void {
   // 长 detail 按既有上限截到 300（码点，emoji 不断半）；旧主 reason 开放语义不改。
   it("坏警告只丢字段保主记录：非法 code/散文/数组不收，长 detail 截到 300", async () => {
     assemble();
-    writeHistoryFile(
-      [
-        JSON.stringify({
-          ts: Date.now(),
-          kind: "done",
-          title: "坏",
-          message: "正文",
-          channels: [
-            { channelId: "system", status: "ok", soundWarning: { code: "reasonChannelThrew" } },
-            { channelId: "system", status: "ok", soundWarning: "旧散文" },
-            { channelId: "system", status: "ok", soundWarning: ["reasonSystemSoundFailed"] },
-            {
-              channelId: "system",
-              status: "ok",
-              soundWarning: { code: "reasonSystemSoundFailed", detail: `🔔${"y".repeat(400)}` },
-            },
-          ],
-        }),
-      ].join("\n") + "\n",
-    );
+    writeChannelRow("坏", [
+      { channelId: "system", status: "ok", soundWarning: { code: "reasonChannelThrew" } },
+      { channelId: "system", status: "ok", soundWarning: "旧散文" },
+      { channelId: "system", status: "ok", soundWarning: ["reasonSystemSoundFailed"] },
+      {
+        channelId: "system",
+        status: "ok",
+        soundWarning: { code: "reasonSystemSoundFailed", detail: `🔔${"y".repeat(400)}` },
+      },
+    ]);
 
     const records = await readHistory();
     expect(records).toHaveLength(1);
@@ -253,19 +248,11 @@ function registerReadNormalization(): void {
   // 明细本身仍然如实交出去（把一条真发生过的失败整条抹掉，比少一句解释糟得多）。
   it("读面校验值域：陌生 status 整条丢，读不出 code 的理由只丢理由", async () => {
     assemble();
-    writeHistoryFile(
-      `${JSON.stringify({
-        ts: Date.now(),
-        kind: "done",
-        title: "旧",
-        message: "正文",
-        channels: [
-          { channelId: "bark:phone", status: "unknown" },
-          { channelId: "bark:other", status: "failed", reason: { noCode: true } },
-          { channelId: "bark:ok", status: "ok" },
-        ],
-      })}\n`,
-    );
+    writeChannelRow("旧", [
+      { channelId: "bark:phone", status: "unknown" },
+      { channelId: "bark:other", status: "failed", reason: { noCode: true } },
+      { channelId: "bark:ok", status: "ok" },
+    ]);
 
     const records = await readHistory();
     expect(records[0].channels).toEqual([
@@ -308,11 +295,7 @@ function registerReadRetentionAndWindow(): void {
   });
 
   it("读侧只交出最近 200 条（手改文件绕过写侧时，上限仍由读面兜住）", async () => {
-    writeHistoryFile(
-      Array.from({ length: 250 }, (_, index) =>
-        JSON.stringify(entry({ ts: index + 1, title: `第${index + 1}条` })),
-      ).join("\n"),
-    );
+    writeHistoryFile(numberedRows(250));
     assemble();
     const records = await readHistory();
     expect(records).toHaveLength(200);
@@ -441,11 +424,7 @@ describe("写入侧的清理与截断", () => {
   });
 
   it("行数超过两倍上限时只留最近 200 条（写是唯一能减少行数的时机）", async () => {
-    writeHistoryFile(
-      Array.from({ length: 500 }, (_, index) =>
-        JSON.stringify(entry({ ts: index + 1, title: `第${index + 1}条` })),
-      ).join("\n"),
-    );
+    writeHistoryFile(numberedRows(500));
     assemble();
     appendHistory(entry({ ts: 9_999, title: "最新" }));
     await pollUntil(
@@ -474,11 +453,7 @@ describe("写入侧的清理与截断", () => {
   // 截断阈值是两倍上限（400 行）而不是上限本身：判据落在「不到两倍时一个字都不动」上，
   // `> 400` 写成 `>= 400`、写成 `* 2` 的一半、写成恒真，三种都在这里现形。
   it("写侧截断的阈值是 400 行：不到两倍上限时一个字都不动", async () => {
-    writeHistoryFile(
-      `${Array.from({ length: 399 }, (_, index) =>
-        JSON.stringify(entry({ ts: index + 1, title: `第${index + 1}条` })),
-      ).join("\n")}\n`,
-    );
+    writeHistoryFile(`${numberedRows(399)}\n`);
     assemble();
     appendHistory(entry({ ts: 9_999, title: "最新" }));
     await pollUntil(() => (lines().at(-1) ?? "").includes("最新"), "第 400 行落盘");
@@ -527,10 +502,121 @@ describe("写入侧的清理与截断", () => {
   });
 });
 
+// 只拦当前隔离文件的读；旧内容和写入仍走真盘，才能检测读错后覆盖旧行。
+async function withReadFault(code: string, failures: number, task: () => Promise<void>) {
+  const original = fs.readFile;
+  let calls = 0;
+  fs.readFile = new Proxy(original, {
+    apply(target, receiver, args) {
+      if (args[0] === historyFile && ++calls <= failures) {
+        const error = new Error(`读失败 ${historyFile}`);
+        return Promise.reject(code === "Error" ? error : Object.assign(error, { code }));
+      }
+      return Reflect.apply(target, receiver, args);
+    },
+  });
+  syncBuiltinESMExports();
+  try {
+    await task();
+    return calls;
+  } finally {
+    fs.readFile = original;
+    syncBuiltinESMExports();
+  }
+}
+
+describe.each(["win32", "linux"] as const)("%s 历史读锁", (platform) => {
+  const original = Object.getOwnPropertyDescriptors(process).platform;
+
+  beforeEach(() => {
+    Object.defineProperty(process, "platform", { get: () => original.value });
+    vi.spyOn(process, "platform", "get").mockReturnValue(platform);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.setTimerTickMode("nextTimerAsync");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(process, "platform", original);
+  });
+
+  it("ENOENT 只读一次即返回空历史", async () => {
+    assemble();
+    const calls = await withReadFault("ENOENT", 1, async () =>
+      expect(await readHistory()).toEqual([]),
+    );
+    expect(calls).toBe(1);
+  });
+
+  it.each(["EIO", "EXDEV", "Error", "EPERM", "EBUSY", "EACCES"])(
+    "%s 读失败不闪空，追加不得截断",
+    async (code) => {
+      const logger = assemble();
+      const old = [entry({ title: "a" }), entry({ title: "b" })];
+      const text = old.map((row) => JSON.stringify(row) + "\n").join("");
+      writeHistoryFile(text);
+      const retry =
+        platform === "win32" && (code === "EPERM" || code === "EBUSY" || code === "EACCES");
+      const reads = await withReadFault(code, 9, async () => {
+        await expect(readHistory()).rejects.toThrow(/^历史记录读取失败$/);
+      });
+      expect(reads).toBe(retry ? 9 : 1);
+      const writes = await withReadFault(code, 9, async () => {
+        appendHistory(entry({ title: "不应写入" }));
+        await pollUntil(() => logger.warns.length !== 0, "追加读失败");
+      });
+      expect(writes).toBe(retry ? 9 : 1);
+      expect(readFileSync(historyFile, "utf8")).toBe(text);
+      expect(logger.warns).toEqual([`dsh-notifier: 历史记录写入失败: 读失败 ${historyFile}`]);
+      expect(await readHistory()).toEqual(old);
+      if (retry) {
+        for (const failures of [1, 8]) {
+          const added = entry({ title: "新记录" });
+          const recovered = await withReadFault(code, failures, async () =>
+            expect(await readHistory()).toEqual(old),
+          );
+          expect(recovered).toBe(failures + 1);
+          const appended = await withReadFault(code, failures, async () => {
+            appendHistory(added);
+            await pollUntil(() => lines().length === old.length + 1, "短锁后追加");
+          });
+          expect(appended).toBe(failures + 1);
+          expect(await readHistory()).toEqual([...old, added]);
+          expect(logger.warns).toHaveLength(1);
+          old.push(added);
+        }
+      }
+    },
+  );
+});
+
+describe("并发历史读写", () => {
+  it("真盘 50 条追加与高频读取并发：无缺行、无闪空、顺序完整", async () => {
+    const logger = assemble();
+    const rows = Array.from({ length: 51 }, (_, i) => entry({ title: `行${i}` }));
+    writeHistoryFile(JSON.stringify(rows[0]) + "\n");
+    for (const row of rows.slice(1)) appendHistory(row);
+    const deadline = Date.now() + 15000;
+    let size = 0;
+    do {
+      for (let i = 0; i < 12; i++) {
+        const snapshot = await readHistory();
+        expect(snapshot.length).toBeGreaterThanOrEqual(Math.max(1, size));
+        expect(snapshot, logger.warns.join("\n")).toEqual(rows.slice(0, snapshot.length));
+        size = snapshot.length;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    } while (size < rows.length && Date.now() < deadline && logger.warns.length === 0);
+    expect(logger.warns).toEqual([]);
+    expect(await readHistory()).toEqual(rows);
+    expect(lines()).toEqual(rows.map((row) => JSON.stringify(row)));
+  }, 20000);
+});
+
 describe("写入失败的唯一出口", () => {
   it("历史落盘失败经日志出口告警（append 是 fire-and-forget，没有 Promise 的接收方）", async () => {
     const logger = assemble();
-    // 目标位置被目录占住：临时文件写得进去，rename 覆盖不了它。
+    // 目录占位时读取旧行就会失败，不应再尝试覆盖。
     mkdirSync(historyFile, { recursive: true });
 
     appendHistory(entry({ title: "写不进去" }));

@@ -323,6 +323,86 @@ function registerWindowsSoundCases(): void {
   });
 }
 
+function registerWindowsToneFallbackCases(): void {
+  it("win32 bell/chime 首选与通用音并存时取首选，chime 仅通用音存在时回退", async () => {
+    const chimes = String.raw`C:\Windows\Media\chimes.wav`;
+    const chord = String.raw`C:\Windows\Media\chord.wav`;
+    const generic = String.raw`C:\Windows\Media\Windows Notify System Generic.wav`;
+
+    const bellFake = fakeDeps({ platform: "win32", present: [chimes, generic] });
+    installSystemDeps(bellFake);
+    expect(await new SystemDelivery({ popup: false, sound: "bell" }).send()).toEqual({
+      status: "ok",
+      stage: "delivered",
+    });
+    expect(bellFake.spawned).toHaveLength(1);
+    expect(soundPathOf(bellFake.spawned[0]!.command)).toBe(chimes);
+
+    const chimeBoth = fakeDeps({ platform: "win32", present: [chord, generic] });
+    installSystemDeps(chimeBoth);
+    expect(await new SystemDelivery({ popup: false, sound: "chime" }).send()).toEqual({
+      status: "ok",
+      stage: "delivered",
+    });
+    expect(chimeBoth.spawned).toHaveLength(1);
+    expect(soundPathOf(chimeBoth.spawned[0]!.command)).toBe(chord);
+
+    const chimeFallback = fakeDeps({ platform: "win32", present: [generic] });
+    installSystemDeps(chimeFallback);
+    expect(await new SystemDelivery({ popup: false, sound: "chime" }).send()).toEqual({
+      status: "ok",
+      stage: "delivered",
+    });
+    expect(chimeFallback.spawned).toHaveLength(1);
+    expect(soundPathOf(chimeFallback.spawned[0]!.command)).toBe(generic);
+  });
+
+  it("win32 bell 弹且响不双响，全缺不伪报播放，静音无播放动作", async () => {
+    const chimes = String.raw`C:\Windows\Media\chimes.wav`;
+    const generic = String.raw`C:\Windows\Media\Windows Notify System Generic.wav`;
+
+    const popupAndBell = fakeDeps({ platform: "win32", present: [chimes, TOAST_SCRIPT] });
+    installSystemDeps(popupAndBell);
+    expect(await new SystemDelivery({ popup: true, sound: "bell" }).send()).toEqual({
+      status: "ok",
+      stage: "delivered",
+    });
+    expect(popupAndBell.spawned).toHaveLength(2);
+    expect(payloadOf(popupAndBell.spawned[0]!.command).silent).toBe(true);
+    expect(soundPathOf(popupAndBell.spawned[1]!.command)).toBe(chimes);
+
+    // bell 不引入通用音回退：即使通用音与脚本存在，chimes.wav 缺失也必须 skipped。
+    const bellMissing = fakeDeps({ platform: "win32", present: [generic, TOAST_SCRIPT] });
+    installSystemDeps(bellMissing);
+    const bellDelivery = new SystemDelivery({ popup: false, sound: "bell" });
+    expect(await bellDelivery.send()).toEqual({
+      status: "skipped",
+      reason: { code: "reasonSkipEnvironment" },
+    });
+    expect(bellMissing.spawned).toEqual([]);
+    expect(bellDelivery.warns).toEqual([
+      "dsh-notifier: 系统频道没有可执行的动作，通知未发出（平台 win32）",
+    ]);
+
+    const chimeMissing = fakeDeps({ platform: "win32", present: [TOAST_SCRIPT] });
+    installSystemDeps(chimeMissing);
+    expect(await new SystemDelivery({ popup: false, sound: "chime" }).send()).toEqual({
+      status: "skipped",
+      reason: { code: "reasonSkipEnvironment" },
+    });
+    expect(chimeMissing.spawned).toEqual([]);
+
+    const mutedPopup = fakeDeps({ platform: "win32", present: [chimes, TOAST_SCRIPT] });
+    installSystemDeps(mutedPopup);
+    expect(await new SystemDelivery({ popup: true, sound: false }).send()).toEqual({
+      status: "ok",
+      stage: "delivered",
+    });
+    expect(mutedPopup.spawned).toHaveLength(1);
+    expect(payloadOf(mutedPopup.spawned[0]!.command).silent).toBe(true);
+  });
+}
+
 function registerDisplayLimitCase(): void {
   // 截断上限是出口之间的展示约定：漏截就是给命令行塞一条超长文本，截错档位会砍掉有效信息。
   it("弹窗文本按展示上限截断（标题 64、正文 256）后才进命令", async () => {
@@ -348,6 +428,7 @@ describe("sendSystem：弹窗与自播的编排", () => {
   registerDarwinAndEmptyCases();
   registerWindowsPopupCases();
   registerWindowsSoundCases();
+  registerWindowsToneFallbackCases();
   registerDisplayLimitCase();
 });
 

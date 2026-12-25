@@ -21,6 +21,8 @@ import type {
 
 /** 通知历史滚动上限（行数；超出后从尾部截断重写）。 */
 const HISTORY_LIMIT = 200;
+const LOCK_CODES: readonly unknown[] = ["EPERM", "EBUSY", "EACCES"];
+const RETRY_MS = [5, 10, 20, 40, 60, 75, 85, 85];
 
 /** 一天的毫秒数：按天清理与按天过滤是同一个刻度。 */
 const DAY_MS = 86_400_000;
@@ -97,21 +99,16 @@ class HistoryStore {
 
   /** 最近记录（尾部最多 `HISTORY_LIMIT` 条；保留期 > 0 时先按天过滤）。 */
   async read(): Promise<HistoryEntry[]> {
-    let text: string;
-    try {
-      text = await readFile(this.file, "utf8");
-    } catch {
-      // 没有历史文件与历史为空是同一件事：都回答「没有记录」，不是错误。
-      return [];
-    }
+    const lines = await this.currentLines().catch((cause: unknown) => {
+      // 路由会把 message 返回客户端，不外送系统错误里的绝对路径。
+      throw new Error("历史记录读取失败", { cause });
+    });
+    if (lines.length === 0) return [];
     const keepDays = this.deps.config.readConfig().historyMaxAgeDays;
     // 截止点用「现在」：调小保留天数后应立刻看不到旧记录，不必等下一次写入顺手清理。
     const cutoff = keepDays > 0 ? Date.now() - keepDays * DAY_MS : 0;
     const records: HistoryEntry[] = [];
-    for (const line of text
-      .split("\n")
-      .filter(Boolean)
-      .slice(-HISTORY_LIMIT * 2)) {
+    for (const line of lines.slice(-HISTORY_LIMIT * 2)) {
       const parsed = parseLine(line);
       if (!parsed.ok) continue;
       if (cutoff > 0 && typeof parsed.entry.ts === "number" && parsed.entry.ts < cutoff) continue;
@@ -180,12 +177,23 @@ class HistoryStore {
     return result;
   }
 
-  /** 现有行：读不到文件即空列表（首次写入从零开始，与读语义一致）。 */
+  // 只有 ENOENT 允许从零开始；其余读错必须中止追加，否则整份旧历史会被单行覆盖。
   private async currentLines(): Promise<string[]> {
-    try {
-      return (await readFile(this.file, "utf8")).split("\n").filter(Boolean);
-    } catch {
-      return [];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await readFile(this.file, "utf8")).split("\n").filter(Boolean);
+      } catch (cause) {
+        const code =
+          typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined;
+        if (code === "ENOENT") return [];
+        if (
+          process.platform !== "win32" ||
+          attempt >= RETRY_MS.length ||
+          !LOCK_CODES.includes(code)
+        )
+          throw cause;
+        await new Promise((resolve) => setTimeout(resolve, RETRY_MS[attempt]));
+      }
     }
   }
 }

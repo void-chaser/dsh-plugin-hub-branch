@@ -47,7 +47,7 @@ export const ALL_PROBES = LINUX_PLAYERS.flatMap((player) =>
   player.probeArgs.map((args) => `${player.bin} ${args.join(" ")}`),
 );
 /** 假端口落的临时文件所在目录（假实现不碰文件系统，路径只作身份）。 */
-export const FAKE_TONE_DIR = "/tmp/dsh-notifier-fake";
+export const FAKE_TONE_DIR = join("/tmp", "dsh-notifier-fake");
 /** 实测样本：成功路径上也会出现的 libasound 噪声（40 次里 3 次）。 */
 export const ALSA_UNDERRUN = "ALSA lib pcm.c:8568:(snd_pcm_recover) underrun occurred\n";
 /** 让探测/投递的 await 链走完（断言「探测已经发出几条」时比 pollUntil 更直接）。 */
