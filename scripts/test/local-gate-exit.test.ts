@@ -20,7 +20,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -30,7 +30,8 @@ const SCRIPT = join(ROOT, "scripts", "gate", "local-gate.mjs");
 
 interface Step {
   label: string;
-  cmd: string;
+  /** 缺省 = 由 local-gate 解析 pnpm CLI（Windows：node + pnpm JS 入口；见 scripts/lib/pnpm-cli.ts）。 */
+  cmd?: string;
   args: string[];
 }
 
@@ -53,6 +54,7 @@ const IMPORTS: readonly (readonly [string, string])[] = [
   ["./local-scope.mjs", "scripts/gate/local-scope.mjs"],
   ["../lib/gate-exit.mjs", "scripts/lib/gate-exit.mjs"],
   ["../lib/gate-baseline.mjs", "scripts/lib/gate-baseline.mjs"],
+  ["../lib/pnpm-cli.ts", "scripts/lib/pnpm-cli.ts"],
 ];
 
 const ROOT_LINE = 'const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");';
@@ -266,3 +268,92 @@ test("门禁故障同样 fail-fast：故障步之后的步骤记 exit=skip 且�
   assert.doesNotMatch(out.out, /▶ {2}注入-本不该跑/, "故障步之后的步骤不得真的执行");
   assert.match(out.out, /\[local-gate\] 结果：GATE-FAULT/, "故障时判决词为 GATE-FAULT");
 });
+/* ── Windows A.2：缺省 cmd 的 pnpm 步骤走解析出的 CLI 入口（不再 spawn pnpm.cmd / 裸 pnpm） ── */
+
+/** 在隔离 temp 造一个假 pnpm.cjs + 指向它的 pnpm.cmd shim（目录名与入口路径都含空格）。 */
+function fakePnpmOnWindows(dir: string) {
+  const cliDir = join(dir, "cli dir");
+  const shimDir = join(dir, "shim dir");
+  mkdirSync(cliDir);
+  mkdirSync(shimDir);
+  const cli = join(cliDir, "pnpm.cjs");
+  writeFileSync(
+    cli,
+    'process.stdout.write("FAKE_PNPM_ARGS " + JSON.stringify(process.argv.slice(2)) + "\\nFAKE_PNPM_CWD " + process.cwd() + "\\n");\n',
+  );
+  const shim = join(shimDir, "pnpm.cmd");
+  writeFileSync(shim, `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`);
+  return { cli, shimDir };
+}
+
+test(
+  "Windows A.2：步骤缺省 cmd 时由 node 入口执行 pnpm —— 无 npm_execpath 走 PATH shim，有则用 pnpm run 给的入口",
+  {
+    skip: process.platform === "win32" ? false : "Windows 专属：pnpm.cmd shim / npm_execpath 语义",
+  },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "dsh local gate pnpm "));
+    try {
+      const { cli, shimDir } = fakePnpmOnWindows(dir);
+      const step: Step = { label: "注入-pnpm入口", args: ["--version", "arg with space"] };
+      // 入口一：直接 node 启动的形态 —— npm_execpath 缺失（显式 undefined 覆盖宿主可能带入的值）。
+      const viaPath = runInjected([step], {
+        PATH: `${shimDir};${process.env.PATH ?? ""}`,
+        PATHEXT: ".CMD",
+        npm_execpath: undefined,
+      });
+      assertStatus(viaPath, 0);
+      assert.ok(
+        viaPath.out.includes('FAKE_PNPM_ARGS ["--version","arg with space"]'),
+        "缺 npm_execpath 时解析 PATH shim 的 JS 入口并按参数数组直传：\n" + viaPath.out,
+      );
+      assert.ok(
+        viaPath.out.includes("FAKE_PNPM_CWD " + ROOT),
+        "cwd 必须保持 ROOT：\n" + viaPath.out,
+      );
+      assert.match(viaPath.out, /exit=0 {2}注入-pnpm入口/, "解析出的 pnpm 步骤应记为 exit=0");
+
+      // 入口二：pnpm run 启动的形态 —— npm_execpath 指向 pnpm.cjs，优先于 PATH（这里 PATH 无 shim）。
+      const viaNpmExecpath = runInjected([step], {
+        PATH: "C:\\Windows\\System32",
+        npm_execpath: cli,
+      });
+      assertStatus(viaNpmExecpath, 0);
+      assert.ok(
+        viaNpmExecpath.out.includes('FAKE_PNPM_ARGS ["--version","arg with space"]'),
+        "有 npm_execpath 时应直接 node 入口执行：\n" + viaNpmExecpath.out,
+      );
+      assert.ok(viaNpmExecpath.out.includes("FAKE_PNPM_CWD " + ROOT));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "Windows A.2：解析不出 pnpm CLI 时按门禁故障 exit 2 fail-fast，不退回 shell",
+  { skip: process.platform === "win32" ? false : "Windows 专属：PATH shim 解析" },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "dsh local gate no pnpm "));
+    try {
+      const out = runInjected(
+        [
+          { label: "注入-无pnpm入口", args: ["--version"] },
+          { label: "注入-本不该跑", cmd: process.execPath, args: ["-e", "process.exit(0)"] },
+        ],
+        { PATH: dir, PATHEXT: ".CMD", npm_execpath: undefined },
+      );
+      assertStatus(out, 2);
+      assert.match(
+        out.out,
+        /::error::门禁故障（非判据结论）：\[local-gate\] 无法解析 pnpm CLI 入口/,
+        "入口解析失败应走 failClosed（::error:: 门禁故障注解）：\n" + out.out,
+      );
+      // 解析在执行任何步骤之前完成；失败即经 failClosed 立即退出，连计划里的首步也不得开跑。
+      assert.doesNotMatch(out.out, /▶ /, "解析失败不得启动任何门禁步骤：\n" + out.out);
+      assert.doesNotMatch(out.out, /exit=0/, "不得出现任何已执行步骤的 exit=0：\n" + out.out);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

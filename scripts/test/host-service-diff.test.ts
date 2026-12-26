@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildHostServiceSurface,
@@ -143,13 +143,13 @@ test("discoverPackageDirs：支持 node_modules 根与 scope 目录", () => {
   try {
     assert.deepEqual(
       discoverPackageDirs(tree)
-        .map((dir) => dir.split("/").at(-1))
+        .map((dir) => basename(dir))
         .sort(),
       ["dsh-llm", "dsh-settings"],
     );
     assert.deepEqual(
       discoverPackageDirs(join(tree, "node_modules", "@deepseek-ai"))
-        .map((dir) => dir.split("/").at(-1))
+        .map((dir) => basename(dir))
         .sort(),
       ["dsh-llm", "dsh-settings"],
     );
@@ -305,7 +305,7 @@ test("CLI fail-closed：清单声明的 types 缺失时不得回落到常见入�
     const r = run(["--from", tree, "--to", tree, "--check"]);
     assert.equal(r.status, 2);
     assert.match(r.stderr, /FAIL-CLOSED/);
-    assert.match(r.stderr, /lib\/types\/missing\.d\.ts/);
+    assert.match(r.stderr.replaceAll("\\", "/"), /lib\/types\/missing\.d\.ts/);
   } finally {
     rmSync(tree, { recursive: true, force: true });
   }

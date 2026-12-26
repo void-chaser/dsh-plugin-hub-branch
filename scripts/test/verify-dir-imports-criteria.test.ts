@@ -1075,3 +1075,91 @@ test("批次二 2d：client 族层只在一张事实源里登记 → 判红（�
     rmSync(root, { recursive: true, force: true });
   }
 });
+/* ── Windows A.3：rel() 归一化为 `/` 后与平台 sep 比较不一致的定向回归 ── */
+
+test("A.3：client 认领只豁免精确的 client/ 子树 —— 相似前缀、嵌套 client 目录与 src 根 clientx 漏覆盖仍判红", () => {
+  const root = makeFixtureRoot(
+    clientCoverageFixture(
+      {
+        server: {
+          // 只覆盖 server/a/** 与组合根；server/client/** 不在正向面里，必须照旧进未覆盖清单。
+          mutate: [SRC + "/server/a/**/*.ts", SRC + "/index.ts"],
+          excludes: [],
+          testFiles: ["packages/" + PKG + "/test/client-unit/probe.test.ts"],
+        },
+      },
+      {
+        [SRC + "/client/nested/widget.ts"]: "export const W = 1;\n",
+        [SRC + "/client2/ui.ts"]: "export const C2 = 1;\n",
+        [SRC + "/client-old/ui.ts"]: "export const CO = 1;\n",
+        [SRC + "/client_extra/ui.ts"]: "export const CE = 1;\n",
+        [SRC + "/clientx.ts"]: "export const CX = 1;\n",
+        [SRC + "/server/client/ui.ts"]: "export const SC = 1;\n",
+      },
+    ),
+  );
+  try {
+    const res = runOn(root, ["--write-baseline"]);
+    assert.equal(res.status, 1, "相似前缀等非 client 子树文件漏覆盖仍须判红：\n" + res.out);
+    const keys = pendingLedgerKeys(res.out);
+    const uncovered = [
+      "packages/" + PKG + "/src/client2/ui.ts",
+      "packages/" + PKG + "/src/client-old/ui.ts",
+      "packages/" + PKG + "/src/client_extra/ui.ts",
+      "packages/" + PKG + "/src/clientx.ts",
+      "packages/" + PKG + "/src/server/client/ui.ts",
+    ];
+    for (const rel of uncovered) {
+      assert.ok(
+        keys.includes(PKG + ":" + rel),
+        "相似前缀/嵌套目录不得借 client 覆盖凭据跳过，待登记应点名 " + rel + "：\n" + res.out,
+      );
+    }
+    for (const rel of [
+      "packages/" + PKG + "/src/client/ui.ts",
+      "packages/" + PKG + "/src/client/nested/widget.ts",
+    ]) {
+      assert.ok(
+        !keys.includes(PKG + ":" + rel),
+        "client/ 子树（含嵌套）已由派生凭据覆盖，不应进未覆盖清单：" + rel + "\n" + res.out,
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("A.3 真实违规反例：client 已认领时 src/client 值引 server 仍被 §5.3 拦截，写基线不得洗白", () => {
+  const root = makeFixtureRoot(
+    clientCoverageFixture({
+      server: {
+        mutate: [SRC + "/server/**/*.ts", SRC + "/index.ts"],
+        excludes: [],
+        testFiles: ["packages/" + PKG + "/test/client-unit/probe.test.ts"],
+      },
+    }),
+  );
+  try {
+    assert.equal(runOn(root, ["--write-baseline"]).status, 0, "底座应先可判绿");
+    assert.equal(runOn(root).status, 0, "底座已登记后应判绿");
+    writeFileSync(
+      join(root, SRC + "/client/ui.ts"),
+      'import { A } from "../server/a/impl.ts";\nexport const UI = A;\n',
+    );
+    const red = runOn(root);
+    assert.equal(red.status, 1, "client 覆盖凭据不得放行真实 import 面违规：\n" + red.out);
+    const edge = "src/client/ui.ts|src/server/a/impl.ts";
+    assert.ok(
+      red.out.includes("[质量型] clientServerImports: 新增未登记证据 " + edge),
+      "应点名 client → server 的真实违规边：\n" + red.out,
+    );
+    const refused = runOn(root, ["--write-baseline"]);
+    assert.equal(refused.status, 1, "未登记的真实违规不得写入基线：\n" + refused.out);
+    assert.ok(
+      pendingLedgerKeys(refused.out).includes(PKG + ":" + edge),
+      "待登记台账键应点名真实违规边：\n" + refused.out,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -54,7 +54,11 @@ function runSelf(extra = "") {
   ]);
   try {
     // 隔离副本只使用当前 worktree 已安装的依赖。
-    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
+    symlinkSync(
+      join(ROOT, "node_modules"),
+      join(dir, "node_modules"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
     return spawnSync(process.execPath, [join(dir, "scripts/gate/forbid-raw-exit2.mjs")], {
       encoding: "utf8",
     });

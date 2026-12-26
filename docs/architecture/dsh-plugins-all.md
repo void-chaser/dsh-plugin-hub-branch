@@ -26,7 +26,7 @@ flowchart TD
     end
 
     DEPS -->|"pnpm 安装时拉齐"| P1 & P2 & P3 & P4
-    PATCH -->|"聚合行 = 各独立包 insert 行原样拼接"| LOADER["dsh web 启动时组合 bundle"]
+    PATCH -->|"投影 id/name；仅保留已核实的 Verify 激活配置"| LOADER["dsh web 启动时组合 bundle"]
     P1 -->|"每包自己的 insert 行"| PATCH
     P2 --> PATCH
     P3 --> PATCH
@@ -35,8 +35,15 @@ flowchart TD
 
 - **装它 = 子包 dependencies 拉齐 + 聚合 patch 激活**：`dsh plugin add
   @wingsky-1/dsh-plugins-all` 装的是聚合包本体，其 npm dependencies 会一并安装四个
-  功能子包；聚合 `cordis.patch.yml` 把四条 insert 行（`id` + `name`，**不带 config**——
-  schema 默认值兜底）原样拼接，dsh web 重启时按名册组合全部插件；
+  功能子包；聚合 `cordis.patch.yml` 从各 active 子包的 insert 行投影 `id` + `name`，
+  dsh web 重启时按名册组合全部插件；
+- **普通插件不复制 config，唯一例外是 Verify 激活**：mcp-manager、notifier、
+  provider-usage 继续走宿主 schema 默认值。Verify Isolated 的官方
+  `dsh-skill-filesystem` provider 行必须完整保留 `providerName: dsh-verify-isolated`、
+  `includeDefaultRoots: false` 与 `bundledSkillDir` 表达式；省略默认根后它只注册随包
+  Skill。表达式由官方 loader 在 profile 的 `baseUrl` 下求值，不依赖安装方式的目录猜测。
+  聚合生成器与打包检查共用字段级白名单契约，拒绝其他 `config`、额外字段、错误取值、
+  缺失或重复的 Verify 激活行；`!!js` 仅作为数据解析，生成和检查阶段均不求值；
 - **patch 由脚本生成，禁止手改**：`node scripts/gate/aggregate.ts`（重新生成）/
   `--check`（CI 校验漂移）；改独立包 patch 后必须重跑；
 - **patch id 与独立行相同（`dsh-<目录名>`）**：同一插件以独立 + 聚合两种方式同时安装时，
@@ -52,7 +59,7 @@ flowchart TD
 |---|---|---|
 | 安装 | 一条命令装齐 | 逐个 install |
 | patch id | 与独立行相同（禁双装） | `dsh-<目录名>` |
-| 配置 | 各插件 schema 默认值生效 | 同 |
+| 配置 | 普通插件走 schema 默认值；仅已核实的 Verify 激活配置原样保留 | 各包使用自身 patch 的配置（含 Verify 完整激活配置） |
 | 适用 | 全家桶尝鲜 / 完整环境 | 按需 / 故障隔离排查 |
 
 > **不包含**（聚合边界）：`dsh-memory`（项目长期记忆）未包含；

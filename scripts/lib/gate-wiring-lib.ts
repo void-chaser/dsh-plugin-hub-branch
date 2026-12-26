@@ -8,7 +8,7 @@
  * 故本库不 import 任何仓库状态。
  */
 import { createHash } from "node:crypto";
-import { dirname, join, normalize } from "node:path";
+import { dirname, join, normalize, sep } from "node:path";
 
 import { parseTs } from "./config-matrix-lib.ts";
 import { walkFiles } from "./walk-files.ts";
@@ -368,7 +368,11 @@ export function importedGateTargets(
     ) {
       continue;
     }
-    const resolved = stripExt(normalize(join(dirname(file), edge.source)));
+    // gateByBase 的键恒为 `/` 分隔（walkRepo）；Windows 的 join/normalize 给的是 `\`。
+    // 只在查表边界归一，真实文件系统路径与索引键都不改。
+    const resolved = stripExt(normalize(join(dirname(file), edge.source)))
+      .split(sep)
+      .join("/");
     const target = gateByBase.get(resolved);
     if (target !== undefined && target !== file) hit.push(target);
   }

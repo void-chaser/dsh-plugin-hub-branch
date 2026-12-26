@@ -22,6 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateAggregatePatch } from "../lib/aggregate-config-contract.ts";
 import { executeClient } from "../lib/client-contract-lib.ts";
 import { extractInlinedPackages, readMermaidChunkRefs } from "../build/collect-licenses.ts";
 import { listResources } from "../build/build-client.ts";
@@ -146,9 +147,16 @@ if (LOG_FILE !== null) {
  * 解析——Windows 下统一加 `--force-local` 并把路径正斜杠化；Linux 下原样返回，
  * 行为不变。
  */
+
+const pnpmEntry = process.env.npm_execpath;
+const useNode = process.platform === "win32" && pnpmEntry && /pnpm\.[cm]?js$/i.test(pnpmEntry);
+const packBin = useNode ? process.execPath : "pnpm";
+const packPrefix = useNode && pnpmEntry ? [pnpmEntry] : [];
 function tarArgs(args: string[]): string[] {
   if (process.platform !== "win32") return args;
-  return ["--force-local", ...args.map((a) => a.split("\\").join("/"))];
+  return /^bsdtar/i.test(execFileSync("tar", ["--version"], { encoding: "utf8" }))
+    ? args
+    : ["--force-local", ...args.map((a) => a.split("\\").join("/"))];
 }
 
 // 插件清单单一来源（issue #36）：枚举走 lib，目录集 == manifest.active ∪ standalone 前置闸
@@ -260,7 +268,7 @@ for (const p of targets) {
   const name = sourceManifest.name;
   try {
     // pnpm pack 到临时目录
-    execFileSync("pnpm", ["--filter", name, "pack", "--pack-destination", tmp], {
+    execFileSync(packBin, [...packPrefix, "--filter", name, "pack", "--pack-destination", tmp], {
       cwd: ROOT,
       stdio: "pipe",
     });
@@ -491,10 +499,14 @@ for (const p of targets) {
   } else {
     const tmp = mkdtempSync(join(tmpdir(), "dsh-pack-agg-"));
     try {
-      execFileSync("pnpm", ["--filter", aggName, "pack", "--pack-destination", tmp], {
-        cwd: ROOT,
-        stdio: "pipe",
-      });
+      execFileSync(
+        packBin,
+        [...packPrefix, "--filter", aggName, "pack", "--pack-destination", tmp],
+        {
+          cwd: ROOT,
+          stdio: "pipe",
+        },
+      );
       const tgz = readdirSync(tmp).find((f: string) => f.endsWith(".tgz"));
       execFileSync("tar", tarArgs(["-xzf", join(tmp, tgz!), "-C", tmp]));
       const pkgRoot = join(tmp, "package");
@@ -518,7 +530,7 @@ for (const p of targets) {
           JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")).dependencies ?? {};
         // 期望聚合 id 集 = 各 active 子包 cordis.patch.yml 的实际 insert id
         // （客户端插件 dsh-<dir>，纯宿主插件如 dsh-verify-isolated 用 skill- 前缀；
-        //   与 aggregate.ts「子包行原样拼接」语义一致，不硬编码 ui-）
+        //   与 aggregate.ts 的 id/name 投影语义一致，不硬编码 ui-）
         const expectedPatchIds = [];
         for (const dir of manifest.active) {
           const childPatch = join(ROOT, "packages", dir, "cordis.patch.yml");
@@ -536,7 +548,9 @@ for (const p of targets) {
             expectedPatchIds,
           }),
         );
-        if (/^\s*config:/m.test(patch)) problems.push("聚合行带 config（应走 schema 默认值）");
+        // 配置按字段校验：只准已核实的 Verify skill provider 保留完整激活语义，
+        // 其他行仍不得携带 config；不能以「出现 config 即拒绝」误杀必要的 Skill 注册。
+        problems.push(...validateAggregatePatch(patch));
       }
       if (problems.length > 0) failed++;
       console.log(

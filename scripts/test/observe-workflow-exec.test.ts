@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { delimiter, join, resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
 import { parse } from "yaml";
 
 const root = join(import.meta.dirname, "../..");
@@ -34,19 +34,50 @@ function fixture(t: test.TestContext) {
   );
   return dir;
 }
+// Windows 上必须用 Git for Windows 自带的 bash.exe；直接 spawnSync("bash") 会落到 WSL 启动器
+// 甚至 System32 的 bash.exe，PATH 与路径语义都不是本机 POSIX 桩所依赖的那一套。
+let bashPath: string | undefined;
+function posixBash(): string {
+  if (process.platform !== "win32") return "bash";
+  if (bashPath !== undefined) return bashPath;
+  const execPath = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+  const gitRoot = resolve(execPath, "..", "..", "..");
+  for (const candidate of [
+    join(gitRoot, "bin", "bash.exe"),
+    join(gitRoot, "usr", "bin", "bash.exe"),
+  ]) {
+    if (existsSync(candidate)) return (bashPath = candidate);
+  }
+  throw new Error("找不到 Git for Windows 的 bash.exe：" + gitRoot);
+}
+// Git bash 需要最小系统环境（不把整个 process.env 塞给被测步骤，避免令牌等敏感变量外溢）。
+function windowsShellEnv(): Record<string, string> {
+  if (process.platform !== "win32") return {};
+  const out: Record<string, string> = {};
+  for (const key of ["SystemRoot", "SystemDrive", "COMSPEC", "PATHEXT", "WINDIR", "OS"]) {
+    const value = process.env[key];
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
 function run(dir: string, name: string, env: Record<string, string> = {}) {
   const found = step(name);
   assert.ok(typeof found.run === "string");
-  return spawnSync("bash", ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", found.run], {
-    cwd: dir,
-    encoding: "utf8",
-    env: {
-      PATH: join(dir, "bin") + ":" + process.env.PATH,
-      GITHUB_OUTPUT: join(dir, "output"),
-      EXISTING: "",
-      ...env,
+  return spawnSync(
+    posixBash(),
+    ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", found.run],
+    {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...windowsShellEnv(),
+        PATH: join(dir, "bin") + delimiter + (process.env.PATH ?? ""),
+        GITHUB_OUTPUT: join(dir, "output"),
+        EXISTING: "",
+        ...env,
+      },
     },
-  });
+  );
 }
 // Only the conditions used by these real steps are supported; unknown syntax fails the test.
 function enabled(name: string, count: string, success: boolean) {

@@ -34,16 +34,19 @@ test("二段默认形态逐字节不变（lan-proxy / mcp-manager / notifier / j
   try {
     assert.equal(
       pluginHome(dir, "@wingsky-1/dsh-lan-proxy"),
-      dir + sep + "@wingsky-1/dsh-lan-proxy",
+      dir + sep + "@wingsky-1" + sep + "dsh-lan-proxy",
     );
     assert.equal(
       pluginHome(dir, "@wingsky-1/dsh-mcp-manager"),
-      dir + sep + "@wingsky-1/dsh-mcp-manager",
+      dir + sep + "@wingsky-1" + sep + "dsh-mcp-manager",
     );
-    assert.equal(pluginHome(dir, "@wingsky-1/dsh-notifier"), dir + sep + "@wingsky-1/dsh-notifier");
+    assert.equal(
+      pluginHome(dir, "@wingsky-1/dsh-notifier"),
+      dir + sep + "@wingsky-1" + sep + "dsh-notifier",
+    );
     assert.equal(
       pluginHome(dir, "@wingsky-1/dsh-provider-usage"),
-      dir + sep + "@wingsky-1/dsh-provider-usage",
+      dir + sep + "@wingsky-1" + sep + "dsh-provider-usage",
     );
   } finally {
     cleanup();
@@ -55,11 +58,11 @@ test("三段默认形态逐字节不变（mcp-manager 配置 / provider-usage hi
   try {
     assert.equal(
       pluginHome(dir, "@wingsky-1/dsh-mcp-manager", "mcp.json"),
-      dir + sep + "@wingsky-1/dsh-mcp-manager" + sep + "mcp.json",
+      dir + sep + "@wingsky-1" + sep + "dsh-mcp-manager" + sep + "mcp.json",
     );
     assert.equal(
       pluginHome(dir, "@wingsky-1/dsh-provider-usage", "history"),
-      dir + sep + "@wingsky-1/dsh-provider-usage" + sep + "history",
+      dir + sep + "@wingsky-1" + sep + "dsh-provider-usage" + sep + "history",
     );
   } finally {
     cleanup();
@@ -72,11 +75,11 @@ test("显式 base 透传（jev 两域 `home ?? dshHome()` 形：非 env 基原�
     const home = dir + sep + "fake-home";
     assert.equal(
       pluginHome(home, "@wingsky-1/dsh-provider-usage"),
-      home + sep + "@wingsky-1/dsh-provider-usage",
+      home + sep + "@wingsky-1" + sep + "dsh-provider-usage",
     );
     assert.equal(
       pluginHome(home, "@wingsky-1/dsh-provider-usage", "history"),
-      home + sep + "@wingsky-1/dsh-provider-usage" + sep + "history",
+      home + sep + "@wingsky-1" + sep + "dsh-provider-usage" + sep + "history",
     );
   } finally {
     cleanup();
@@ -90,11 +93,11 @@ test("DSH_HOME 隔离：`pluginHome(dshHome(), ...)` 随 env 切换落盘根", (
     process.env.DSH_HOME = dir;
     assert.equal(
       pluginHome(dshHome(), "@wingsky-1/dsh-notifier"),
-      dir + sep + "@wingsky-1/dsh-notifier",
+      dir + sep + "@wingsky-1" + sep + "dsh-notifier",
     );
     assert.equal(
       pluginHome(dshHome(), "@wingsky-1/dsh-mcp-manager", "mcp.json"),
-      dir + sep + "@wingsky-1/dsh-mcp-manager" + sep + "mcp.json",
+      dir + sep + "@wingsky-1" + sep + "dsh-mcp-manager" + sep + "mcp.json",
     );
   } finally {
     if (prev !== undefined) process.env.DSH_HOME = prev;

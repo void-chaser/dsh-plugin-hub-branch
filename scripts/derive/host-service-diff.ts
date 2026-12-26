@@ -30,6 +30,7 @@
  * 用法：node scripts/derive/host-service-diff.ts --from <old> --to <new> [--json] [--check]
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { basename, join, resolve } from "node:path";
 import { closureMembers } from "../maintenance/upstream-contract-warn.mjs";
 import {
@@ -682,7 +683,7 @@ export function runHostServiceDiff(argv: string[]): number {
 function isDirectExecution(): boolean {
   if (!process.argv[1]) return false;
   try {
-    return resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname);
+    return resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
   } catch {
     return false;
   }

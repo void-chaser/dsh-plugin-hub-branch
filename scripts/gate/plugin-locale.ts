@@ -18,7 +18,7 @@
  *   meta 包装层  = dsh-app-boot/lib/index.js:1936
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve as resolvePath } from "node:path";
+import { dirname, join, sep, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { failClosed } from "../lib/gate-exit.mjs";
@@ -104,7 +104,7 @@ function checkResolver(pkgDir: string, localeDir: string, name: string, fail: Fa
   const url = (probe.stdout ?? "").trim();
   if (!url.startsWith("file://")) {
     fail(`解析结果非本地文件：${url.slice(0, 100)}`);
-  } else if (!resolvePath(fileURLToPath(url)).startsWith(resolvePath(localeDir) + "/")) {
+  } else if (!resolvePath(fileURLToPath(url)).startsWith(resolvePath(localeDir) + sep)) {
     fail(`解析结果越出本包 locale/：${url.slice(0, 100)}`);
   }
 }

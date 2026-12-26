@@ -9,6 +9,8 @@ const ROOT = join(import.meta.dirname, "..", "..");
 const GATE = join(ROOT, "scripts", "gate", "plugin-locale.ts");
 
 /** fixture 规格：只描述「相对合规态」要动的地方。 */
+const directoryLinkType = process.platform === "win32" ? "junction" : "dir";
+
 interface Spec {
   /** locale 目录下的文件；缺 en.json 即删锚点。 */
   files?: Record<string, unknown>;
@@ -59,7 +61,7 @@ function fixture(spec: Spec) {
   writeFileSync(join(pkgDir, "package.json"), JSON.stringify(manifest, null, 2));
   mkdirSync(join(pkgDir, "lib"), { recursive: true });
   mkdirSync(join(root, "node_modules", "@probe"), { recursive: true });
-  symlinkSync(pkgDir, join(root, "node_modules", "@probe", "pkg"), "dir");
+  symlinkSync(pkgDir, join(root, "node_modules", "@probe", "pkg"), directoryLinkType);
   return root;
 }
 

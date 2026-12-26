@@ -117,6 +117,9 @@
 - `lib/vendored-binaries-lib.mjs` — 发布物面判定 + 内容嗅探 + 登记表校验（批 2b）：发布物面 = 各包 `package.json` 的 `files` 白名单 ∪ npm 强制包含集（不维护硬编码排除表），供 `gate/verify-vendored-binaries.mjs`、`build/collect-licenses.ts`、`gate/pack-check.ts` 三处共用同一套判据。
 - `lib/dir-imports-spec.ts` — import specifier 三分类纯函数（#792 A9 取数层）：relative / builtin / external 归一（`node:` 前缀与 scoped 包名各自归一），供门禁判据层消费；当前仓内直接消费方是 `test/dir-imports-spec.test.ts`，判红接入见 #792 PR6。
 - `lib/shared-dts-lib.ts` — shared 声明副本随包断言的共享库（#461 L2）：把「仓库 `shared/` 下全部 .d.ts 枚举清单」与「tarball 内 `shared/` 副本」逐一比对（查缺 + 查多，#478），供 `gate/pack-check.ts` 随包断言调用，shared 新增子目录自动纳入断言。
+- `lib/pnpm-cli.ts` — pnpm CLI 可执行入口解析（Windows 专项，`resolvePnpmInvocation`）：`pnpm run` 启动且 `npm_execpath` 为 pnpm JS 入口时走 `node <入口>`（与 `gate/pack-check.ts` 同一可信入口）；直接 `node` 启动导致 `npm_execpath` 缺失时按 PATH×PATHEXT 找 `pnpm.exe` 或读 `pnpm.cmd`/`.bat` shim 解析 JS 入口；POSIX 原样 `pnpm`。只返回 `{ command, prefixArgs }` 以参数数组直传、不拼 shell。消费方：`gate/local-gate.mjs`、`gate/verify-npm-layout.ts`。
+- `lib/dir-imports-path.ts` — verify-dir-imports 相对路径归属纯函数（Windows 专项 A.3）：按调用方给出的平台分隔符把原生 relative() 结果归一为 `/`，`isClientSubtreeSource` 只认精确的 `client/` 前缀（`client2/`、`client-old/`、`server/client/` 不算）；消费方 `gate/verify-dir-imports.mjs` 的 `rel()`/client 覆盖判断，单测 `test/dir-imports-path.test.ts` 覆盖两种分隔符。
+- `lib/aggregate-config-contract.ts` — 聚合 patch 最小配置契约（W2-AGG-01）：仅允许已核实的 Verify 官方 provider 行携带激活配置，YAML 仅作数据解析且 `!!js` 保留为 `TaggedJsExpression` 不求值；消费方 `gate/aggregate.ts`，单测 `test/aggregate-config-contract.test.ts`。
 
 ## release/（发布/周期 CI 专用）
 
