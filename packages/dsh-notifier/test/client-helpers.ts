@@ -36,7 +36,7 @@ export function translateWithEn(key: string, params?: Record<string, unknown>): 
 
 // ---- SettingsCard 离线行为测试共用夹具（供 client-dom 真实组件用例使用）----
 
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, type RenderResult } from "@testing-library/react";
 import * as React from "react";
 import { vi } from "vitest";
 
@@ -280,7 +280,7 @@ export async function mountSettingsCard(
     effect: (cb: () => () => void) => void;
   }) => void,
   disposers: Array<() => void>,
-) {
+): Promise<RenderResult> {
   let renderer: (() => React.ReactElement) | null = null;
   const slots = {
     inject: (_n: string, fn: () => unknown) => fn(),
