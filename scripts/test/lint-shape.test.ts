@@ -209,7 +209,7 @@ function cloneLintToolchain(mutate?: (dir: string) => void): string {
   symlinkSync(
     join(ROOT, "tools", "lint", "node_modules"),
     join(dir, "tools", "lint", "node_modules"),
-    "dir",
+    process.platform === "win32" ? "junction" : "dir",
   );
   cpSync(join(ROOT, GAUNTLET_REL), join(dir, GAUNTLET_REL));
   // 空基线：让「超 count」与「stale」两档的反例不被既有条目干扰。

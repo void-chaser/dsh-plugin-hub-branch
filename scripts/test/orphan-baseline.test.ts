@@ -3,13 +3,34 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 import { pushBaselineTree } from "../gate/baseline-push.mjs";
 
 const scriptPath = join(process.cwd(), "scripts", "gate", "orphan-baseline.mjs");
 const overlayScriptPath = join(process.cwd(), "scripts", "gate", "overlay-baseline.mjs");
+
+// Windows 的 Node 不能直接执行 PATH 上无扩展名的 POSIX 桩，也不跑 `sh -c`。预载把 gh 桩
+// 交给 Git for Windows 的 bash；缺夹具时在派发前抛错，绝不会启动真实的 gh.exe。
+const posixToolPreload = join(import.meta.dirname, "fixtures", "windows-posix-tool-preload.cjs");
+const windowsPreloadEnv =
+  process.platform === "win32"
+    ? {
+        // NODE_OPTIONS 的词法会吞掉反斜杠：统一用正斜杠（Node 在 Windows 上照常解析）。
+        NODE_OPTIONS:
+          `${process.env.NODE_OPTIONS ?? ""} --require "${posixToolPreload.replaceAll("\\", "/")}"`.trim(),
+      }
+    : {};
+
+/** POSIX 上沿用 command -v git；Windows 用 git --exec-path 推安装根（/bin/sh 里可直接 exec）。 */
+function realGitForSh(): string {
+  if (process.platform !== "win32") {
+    return execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  }
+  const execPath = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+  return join(resolve(execPath, "..", "..", ".."), "cmd", "git.exe").replaceAll("\\", "/");
+}
 
 test("#579: overlay-baseline 模块语法与依赖导入健全性", () => {
   // node --check 验证模块语法解析无误
@@ -60,6 +81,7 @@ function runScript(
     encoding: "utf8",
     env: {
       ...process.env,
+      ...windowsPreloadEnv,
       GH_TOKEN: "",
       GITHUB_TOKEN: "",
       OBSERVE_PAT: "",
@@ -110,7 +132,7 @@ echo "unexpected gh args: $*" >&2; exit 1
 
 /** 造一个假 git：只拦 `ls-remote`（放行=present）与 `fetch`（强制失败），其余交给真 git。 */
 function writeGitShim(dir: string, { fetchFails = true } = {}) {
-  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const real = realGitForSh();
   const script = `#!/bin/sh
 case "$1" in
   ls-remote) exit 0 ;;
@@ -201,7 +223,7 @@ test("#718: overlay-baseline 查询 Workflow Runs 失败必须 fail-loud（exit 
     const r = runScript(overlayScriptPath, [], {
       cwd: tmp,
       env: {
-        PATH: `${tmp}:${process.env.PATH}`,
+        PATH: `${tmp}${delimiter}${process.env.PATH ?? ""}`,
         GITHUB_REPOSITORY: "owner/repo",
         COMMIT_SHA: "a".repeat(40),
         GH_TOKEN: "dummy",
@@ -234,7 +256,7 @@ test("#718: overlay-baseline 恢复段——探针说 present 但拉取失败时
     const r = runScript(overlayScriptPath, [], {
       cwd: tmp,
       env: {
-        PATH: `${bin}:${tmp}:${process.env.PATH}`,
+        PATH: `${bin}${delimiter}${tmp}${delimiter}${process.env.PATH ?? ""}`,
         GITHUB_REPOSITORY: "owner/repo",
         COMMIT_SHA: "a".repeat(40),
         GH_TOKEN: "dummy",
@@ -260,7 +282,7 @@ test("#718: overlay-baseline 恢复段——探针明确 absent 时走首夜且�
       artifactsOk: true,
       artifacts: ONE_MUTATION_ARTIFACT,
     });
-    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const real = realGitForSh();
     writeFileSync(
       join(bin, "git"),
       `#!/bin/sh
@@ -275,7 +297,7 @@ exec "${real}" "$@"
     const r = runScript(overlayScriptPath, [], {
       cwd: tmp,
       env: {
-        PATH: `${bin}:${tmp}:${process.env.PATH}`,
+        PATH: `${bin}${delimiter}${tmp}${delimiter}${process.env.PATH ?? ""}`,
         GITHUB_REPOSITORY: "owner/repo",
         COMMIT_SHA: "a".repeat(40),
         GH_TOKEN: "dummy",
@@ -302,7 +324,7 @@ test("#718: overlay-baseline 「查到了但没有」仍是合法 no-op（exit 0
     const r = runScript(overlayScriptPath, [], {
       cwd: tmp,
       env: {
-        PATH: `${tmp}:${process.env.PATH}`,
+        PATH: `${tmp}${delimiter}${process.env.PATH ?? ""}`,
         GITHUB_REPOSITORY: "owner/repo",
         COMMIT_SHA: "a".repeat(40),
         GH_TOKEN: "dummy",
@@ -549,7 +571,7 @@ test("#718 S1.2: archive 拉取失败必须 fail-loud（拒绝以空沿用集合
     writeGitShim(bin, { fetchFails: true });
     const r = runScript(scriptPath, ["archive"], {
       cwd: tmp,
-      env: { PATH: `${bin}:${process.env.PATH}` },
+      env: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
     });
     assert.equal(r.status, 1, `拉取失败必须 exit 1，实际 ${r.status}: ${r.out}`);
     assert.match(r.out, /拒绝以空沿用集合入档/, "须点名拒绝原因（取不到远端 ≠ 远端为空）");
@@ -614,7 +636,7 @@ function runOverlayWithFakeGh(tmp: string, options: Parameters<typeof writeFakeG
   return runScript(overlayScriptPath, [], {
     cwd: tmp,
     env: {
-      PATH: `${tmp}:${process.env.PATH}`,
+      PATH: `${tmp}${delimiter}${process.env.PATH ?? ""}`,
       GITHUB_REPOSITORY: "owner/repo",
       COMMIT_SHA: "a".repeat(40),
       GH_TOKEN: "dummy",
@@ -725,7 +747,7 @@ test("#718 S2.1: jobs 查询失败必须 fail-loud（不得静默降级为 no-op
     const r = runScript(overlayScriptPath, [], {
       cwd: tmp,
       env: {
-        PATH: `${tmp}:${process.env.PATH}`,
+        PATH: `${tmp}${delimiter}${process.env.PATH ?? ""}`,
         GITHUB_REPOSITORY: "owner/repo",
         COMMIT_SHA: "a".repeat(40),
         GH_TOKEN: "dummy",
@@ -822,7 +844,7 @@ test("#718 S2.1: overlay 端到端——差量覆盖生效 + 沿用段保留旧 
     const r = runScript(overlayScriptPath, [], {
       cwd: tmp,
       env: {
-        PATH: `${tmp}:${process.env.PATH}`,
+        PATH: `${tmp}${delimiter}${process.env.PATH ?? ""}`,
         GITHUB_REPOSITORY: "owner/repo",
         COMMIT_SHA: "a".repeat(40),
       },
@@ -893,7 +915,7 @@ function runFixtureOverlay(tmp: string) {
   return runScript(overlayScriptPath, [], {
     cwd: tmp,
     env: {
-      PATH: `${tmp}:${process.env.PATH}`,
+      PATH: `${tmp}${delimiter}${process.env.PATH ?? ""}`,
       GITHUB_REPOSITORY: "owner/repo",
       COMMIT_SHA: "a".repeat(40),
     },

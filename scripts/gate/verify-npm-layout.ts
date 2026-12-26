@@ -34,6 +34,7 @@ import {
   loadManifest,
 } from "../lib/plugins-manifest-lib.ts";
 import { resolvePackageScopeOrExit } from "../lib/package-scope.ts";
+import { resolvePnpmInvocation } from "../lib/pnpm-cli.ts";
 import {
   checkAggregatePeerBoundary,
   checkMaterializedCatalogPeers,
@@ -198,10 +199,18 @@ for (const p of layoutTargets) {
   );
   const name = sourceManifest.name;
   try {
-    execFileSync("pnpm", ["--filter", name, "pack", "--pack-destination", tmp], {
-      cwd: ROOT,
-      stdio: "pipe",
-    });
+    // A.2（Windows 专项）：pnpm.cmd 不能直接 execFile（EINVAL），PATH 上也没有 pnpm 可执行
+    // 文件（ENOENT）。走共享解析：有 npm_execpath（pnpm run）时 node + pnpm JS 入口；直接
+    // node 启动时从 PATH 的 shim 找回 JS 入口。参数数组直传，含空格的路径不经过 shell。
+    const pnpm = resolvePnpmInvocation();
+    execFileSync(
+      pnpm.command,
+      [...pnpm.prefixArgs, "--filter", name, "pack", "--pack-destination", tmp],
+      {
+        cwd: ROOT,
+        stdio: "pipe",
+      },
+    );
     const tgz = readdirSync(tmp).find((f: string) => f.endsWith(".tgz"));
     execFileSync("tar", ["-xzf", join(tmp, tgz!), "-C", tmp]);
     const pkgRoot = join(tmp, "package");

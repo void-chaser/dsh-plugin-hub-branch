@@ -15,7 +15,7 @@
 
 [反馈问题](https://github.com/void-chaser/dsh-plugin-hub/issues) · [上游问题索引](docs/upstream-issues.md)
 
-> 首个独立版本以 **DSH 0.3.0-rc.3** 为目标，[兼容性验证进行中](https://github.com/void-chaser/dsh-plugin-hub/issues/1)。下方安装示例仍指向适配 DSH 0.2.2-rc.5 的上游发布包。
+> 首个独立版本以 **DSH 0.3.0-rc.3** 为最低运行版本，[兼容性验证进行中](https://github.com/void-chaser/dsh-plugin-hub/issues/1)。下方安装示例仍指向适配 DSH 0.2.2-rc.5 的上游发布包。
 
 DSH（DeepSeek Harness）Web GUI 插件集，npm 分发：一键装全家桶，或按需单装。
 
@@ -30,17 +30,18 @@ DSH（DeepSeek Harness）Web GUI 插件集，npm 分发：一键装全家桶，�
 <a id="使用前须知"></a><a id="user-content-使用前须知"></a>
 ## 使用前须知
 
-### 版本适配（只适配 rc）
+### 版本适配（最低运行版本）
 
-本分支的开发目标为 DeepSeek Harness `0.3.0-rc.3`（Cordis `4.2.1`）。
+本分支的编译基线为 DeepSeek Harness `0.3.0-rc.3`（Cordis `4.2.1`）。
 
 > 上游插件 `0.2.13` 对应 DSH `0.2.2-rc.5`。独立版尚未发布，安装前请核对插件来源和完整的宿主版本号。
 
-- `pnpm-workspace.yaml` 的官方类型层 catalog 是权威版本事实源；本分支各包 peerDependencies 是维护流程生成的精确版本投影，锁定 `dsh 0.3.0-rc.3` 与 Cordis `4.2.1`；其他 DSH 版本不在本轮支持范围
+- `pnpm-workspace.yaml` 的官方类型层 catalog 是权威版本事实源；本分支各包 peerDependencies 是维护流程生成的精确版本投影，锁定 `dsh 0.3.0-rc.3` 与 Cordis `4.2.1`，不作为运行白名单
 - 运行 DSH `0.3.0-rc.3` 要求 Node `^24.22.3 || >=26.13.1`；本仓本地测试直接用原生 type stripping 跑 TS 的 Node `>=23.6` 是开发工具门槛，两者不可混用
 - 升级前请停止 `dsh web` 并备份配置和会话。请勿用 `allow-version` 跳过兼容检查。
 - 每版的具体适配基线、破坏性变更与升级指南见 [Release Notes](docs/release-notes/)
-- catalog 更新前，不对 alpha、旧 runtime 或其他版本作兼容承诺
+- 四个功能包的 `engines.dsh` 均为 `>=0.3.0-rc.3`。按 SemVer 比较，允许更高版本（含 alpha、beta 和未来主版本）尝试加载。
+- 运行许可不等于实测通过。Windows 定向验证范围为 `0.3.0-rc.3` 和 `0.3.0-rc.4` 的隔离启动及关键契约，不覆盖全部功能或其他平台。
 
 ### 独立安装与全家桶：二选一
 

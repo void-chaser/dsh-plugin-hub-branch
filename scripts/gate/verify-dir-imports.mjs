@@ -142,6 +142,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isClientSubtreeSource, toPosixRelative } from "../lib/dir-imports-path.ts";
 import { argValue, loadLedger } from "../lib/exemption-gate.ts";
 import { loadScopeRegistry, scopePackages } from "../lib/gate-scope-registry.ts";
 import { failClosed } from "../lib/gate-exit.mjs";
@@ -772,7 +773,7 @@ function edgeCount(map) {
 }
 
 function rel(base, p) {
-  return relative(base, p).split(sep).join("/");
+  return toPosixRelative(relative(base, p), sep);
 }
 
 /**
@@ -972,7 +973,11 @@ function collectUncoveredSrcFiles(srcDir, specs, clientCovered) {
     const r = rel(ROOT, file);
     if (covered(r)) continue;
     // client 子树的覆盖凭据是「有段认领了 client 系测试」，不是逐段抄一份 !src/client/**。
-    if (clientCovered && rel(srcDir, file).startsWith("client" + sep)) continue;
+    // rel() 产出跨平台稳定的 posix 形式（`/` 分隔），不能再拿 path.sep 与之比较 —— 在 Windows 上
+    // sep 是 `\`，会永远匹配不到 client/ 子树，反而把已派生的覆盖凭据整段漏掉。
+    // isClientSubtreeSource 只认归一后 `client/` 的精确边界：client2/、client-old/ 等相似前缀
+    // 不是 client 子树，不得借本条跳过错覆盖。
+    if (clientCovered && isClientSubtreeSource(rel(srcDir, file))) continue;
     out.push(r);
   }
   return out.sort();

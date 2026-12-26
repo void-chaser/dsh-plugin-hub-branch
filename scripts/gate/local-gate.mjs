@@ -44,6 +44,7 @@ import { TIER_ALIAS, tierSteps } from "./gate-steps.mjs";
 import { planChangedScope, shouldEscalateChangedTier } from "./local-scope.mjs";
 import { failClosed } from "../lib/gate-exit.mjs";
 import { GATE_BASELINE_REF } from "../lib/gate-baseline.mjs";
+import { resolvePnpmInvocation } from "../lib/pnpm-cli.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PNPM = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
@@ -159,7 +160,9 @@ function main(argv) {
     return 0;
   }
 
-  const { failed, fault } = logSummary(steps, runSteps(steps));
+  const pnpm = resolveGatePnpm(steps);
+
+  const { failed, fault } = logSummary(steps, runSteps(steps, pnpm));
   // 门禁故障走唯一出口（forbid-raw-exit2 的口径）：判词带 `::error::` 前缀、可检索，且 exit 2
   // 绝不与判红共用出口。放在摘要之后是刻意的——先看清「哪一步、什么原因」，再收口。
   if (fault) {
@@ -168,6 +171,23 @@ function main(argv) {
     );
   }
   return failed ? 1 : 0;
+}
+
+/**
+ * 真正执行前解析 pnpm CLI 入口：Windows 上 `pnpm.cmd` 不能直接 spawn（EINVAL），PATH 上又
+ * 没有 `pnpm` 可执行文件（ENOENT），所以走 scripts/lib/pnpm-cli.ts 的可信 JS 入口。
+ * --dry-run 在调用本函数前已返回，只展示逻辑计划（仍打印 pnpm 逻辑名），不依赖本机 pnpm；
+ * 注入自测的步骤都显式给 cmd，不需要解析。解析失败按门禁故障（exit 2）收口，不降格成判红。
+ */
+function resolveGatePnpm(steps) {
+  if (!steps.some((s) => !s.cmd)) return null;
+  try {
+    return resolvePnpmInvocation();
+  } catch (err) {
+    failClosed(
+      `[local-gate] 无法解析 pnpm CLI 入口：${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 }
 
 /** 本次变更文件集与包面计划；changed 档取不到 diff 基准时按全量处理（fail-closed）。 */
@@ -307,13 +327,15 @@ function gateEnv() {
  * 顺序执行步骤表，首个非零退出即停（fail-fast），返回已跑步骤的结果。
  * 每项为 `{ label, code, fault }`：`fault` 非 null 即门禁故障（code 记 2），与判红分开。
  */
-function runSteps(steps) {
+function runSteps(steps, pnpm) {
   const results = [];
   for (const step of steps) {
-    console.log(
-      `\n[local-gate] ▶ ${step.label}\n[local-gate]   ${step.cmd ?? PNPM} ${step.args.join(" ")}`,
-    );
-    const res = spawnSync(step.cmd ?? PNPM, step.args, {
+    // step.cmd 显式给出（注入自测 / 直接脚本）时原样执行；否则走解析出的 pnpm 入口。
+    // Windows 下是 `node <pnpm JS 入口>`：含空格的路径按参数数组传递，不经过 shell。
+    const command = step.cmd ?? pnpm.command;
+    const args = [...(step.cmd === undefined ? pnpm.prefixArgs : []), ...step.args];
+    console.log(`\n[local-gate] ▶ ${step.label}\n[local-gate]   ${command} ${args.join(" ")}`);
+    const res = spawnSync(command, args, {
       cwd: ROOT,
       stdio: "inherit",
       env: gateEnv(),

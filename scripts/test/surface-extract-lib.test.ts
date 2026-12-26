@@ -14,7 +14,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -277,17 +277,32 @@ test("别名退役 D13 终态（端到端）：空别名登记下 provider-usage
 
 test("别名退役后 fail-closed 仍在（端到端）：根入口缺失即红（exit 1，typesTarget 缺失）", () => {
   const indexTs = join(ROOT, "packages", "dsh-provider-usage", "src", "index.ts");
-  const dir = mkdtempSync(join(tmpdir(), "entry-index-aside-"));
-  const aside = join(dir, "index.ts");
-  assert.equal(existsSync(indexTs), true, "前置：包根入口须存在，否则本用例无意义");
-  // 跨盘 rename 会 EXDEV（worktree 与 tmp 分属不同挂载），用拷贝加删除搬移。
-  copyFileSync(indexTs, aside);
-  rmSync(indexTs);
+  const dir = mkdtempSync(join(ROOT, "packages", "dsh-provider-usage", ".entry-test-"));
+
+  const fixture = join(dir, "tsconfig.json");
+  assert.equal(existsSync(indexTs), true);
   try {
+    // Only exclude the entry in this emit. Concurrent builds keep their real source.
+    writeFileSync(
+      fixture,
+      JSON.stringify({
+        extends: join(ROOT, "packages", "dsh-provider-usage", "tsconfig.json"),
+        exclude: [indexTs],
+        references: [{ path: join(ROOT, "shared") }],
+      }),
+    );
     withTmpAlias(JSON.stringify({ aliases: {} }), (aliasPath: string) => {
       const result = spawnSync(
         process.execPath,
-        [SCRIPT, "--package", "dsh-provider-usage", "--entry-alias", aliasPath],
+        [
+          SCRIPT,
+          "--package",
+          "dsh-provider-usage",
+          "--entry-alias",
+          aliasPath,
+          "--tsconfig",
+          fixture,
+        ],
         { cwd: ROOT, encoding: "utf8", timeout: 180000 },
       );
       assert.equal(
@@ -298,7 +313,6 @@ test("别名退役后 fail-closed 仍在（端到端）：根入口缺失即红�
       assert.match(result.stdout, /导出面源文件不在本次 emit 产物中：index\.d\.ts/);
     });
   } finally {
-    copyFileSync(aside, indexTs);
     rmSync(dir, { recursive: true, force: true });
   }
   assert.equal(existsSync(indexTs), true, "收尾：包根入口须复位");
