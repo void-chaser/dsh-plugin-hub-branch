@@ -86,6 +86,7 @@ export const zh = {
     "每行 KEY: VALUE，支持 ${ENV} 引用，如\nAuthorization: Bearer ${CONTEXT7_API_KEY}",
   cwdPlaceholder: "可选工作目录",
   pasteTitle: "粘贴 mcpServers JSON 导入",
+  importHint: "支持单层 mcpServers 包装；包装内 enabled: false 会拒绝整批导入。",
   importJson: "导入 JSON",
   importedOk: "已导入：{names}",
   importedNone: "（无）",
@@ -192,6 +193,8 @@ export const en: Record<McpLocaleKey, string> = {
     "One KEY: VALUE per line, ${ENV} refs supported, e.g.\nAuthorization: Bearer ${CONTEXT7_API_KEY}",
   cwdPlaceholder: "Optional working directory",
   pasteTitle: "Paste mcpServers JSON to import",
+  importHint:
+    "One mcpServers wrapper is supported; enabled: false in a wrapper rejects the whole batch.",
   importJson: "Import JSON",
   importedOk: "Imported: {names}",
   importedNone: "(none)",

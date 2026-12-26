@@ -20,6 +20,7 @@ export interface RoutesFixture {
   cleanup: () => void;
   managerState: {
     sessionCwd: string | undefined;
+    addedCwd: unknown;
     lastScope: string | undefined;
     resumed: number;
     resumedCwds: Array<string | undefined>;
@@ -41,7 +42,13 @@ export interface RoutesFixture {
 /** 原 describe 内 beforeAll 的装配段（逐字保留）：建 store / 假 manager / makeRoutes / 假请求。 */
 export function makeRoutesFixture(): RoutesFixture {
   const { store, cleanup } = tempStore();
-  const managerState = { sessionCwd: undefined, lastScope: undefined, resumed: 0, resumedCwds: [] };
+  const managerState = {
+    addedCwd: undefined as unknown,
+    sessionCwd: undefined,
+    lastScope: undefined,
+    resumed: 0,
+    resumedCwds: [],
+  };
   // 浮窗 UI 配置（可变，验证 config 读/写回传）。
   let uiCfg: RoutesFixture["uiCfg"] = { position: "top-right", offsetX: 8, offsetY: 8, blankY: 40 };
   const manager = {
@@ -64,6 +71,7 @@ export function makeRoutesFixture(): RoutesFixture {
     add: async (body: Record<string, unknown>, scope?: string) => {
       managerState.lastScope = scope;
       const server = normalizeServer(body);
+      managerState.addedCwd = server.cwd;
       if (store.find(server.name) !== undefined) {
         throw new Error(`server "${server.name}" already exists`);
       }

@@ -53,7 +53,14 @@ export {
   exceedsMcpImageBytes,
   exceedsMcpImageCount,
 } from "./constants.ts";
-export { publicToolName } from "./tool-names.ts";
+export {
+  MCP_TOOL_PREFIX,
+  MCP_TOOL_SEPARATOR,
+  matchOwnedRegisteredTools,
+  publicToolName,
+  splitAllRegisteredNames,
+} from "./tool-names.ts";
+export type { RegisteredToolSplit } from "./tool-names.ts";
 export {
   CATALOG_DIR_NAME,
   CATALOG_SUMMARY_FILE_NAME,

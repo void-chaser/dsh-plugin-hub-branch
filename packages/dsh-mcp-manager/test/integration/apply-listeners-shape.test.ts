@@ -8,17 +8,29 @@
  *
  * 覆盖：pre-step 监听注册与 signal 取消、decision / reject 透传、announceCatalog=false 不注册；events SSE 路由装配、连接未 dispose 前不销毁、disposer 幂等不抛。
  */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { Context } from "@deepseek-ai/cordis";
 import type { IncomingMessage } from "node:http";
-import { fakeRes } from "../helpers.ts";
-import { baseCtx, makeTempDir, releaseTempDirs } from "./remaining-apply-support.ts";
 
+// 每个测试文件在求值组合根前独占临时 DSH_HOME；共享 gate home 下并行写 version 会 EPERM。
+const isolatedDshHome = mkdtempSync(join(tmpdir(), "dsh-mcp-manager-listeners-home-"));
+const previousDshHome = process.env.DSH_HOME;
+process.env.DSH_HOME = isolatedDshHome;
+const { fakeRes } = await import("../helpers.ts");
+const { baseCtx, makeTempDir, releaseTempDirs } = await import("./remaining-apply-support.ts");
 const { apply } = await import("../../src/index.ts");
 
 afterEach(() => {
   releaseTempDirs();
+});
+
+afterAll(() => {
+  if (previousDshHome === undefined) delete process.env.DSH_HOME;
+  else process.env.DSH_HOME = previousDshHome;
+  rmSync(isolatedDshHome, { recursive: true, force: true });
 });
 
 describe("apply 的 agent/pre-step 监听（announceCatalog=true）", () => {

@@ -114,7 +114,7 @@ describe("findProjectRoot 标记发现（#1137 D02）", () => {
     const deep = join(real, "src");
     mkdirSync(deep, { recursive: true });
     const link = join(root, "link-proj");
-    symlinkSync(real, link);
+    symlinkSync(real, link, process.platform === "win32" ? "junction" : "dir");
     const viaLink = join(link, "src");
 
     const viaReal = await normalizedProjectRoot(deep);

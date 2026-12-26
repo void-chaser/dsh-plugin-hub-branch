@@ -13,7 +13,7 @@
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Context } from "@deepseek-ai/cordis";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
@@ -151,8 +151,8 @@ interface RootSpec {
  * root 有 `slash <= 1` 的拒绝位（`@/srv` 这类单段 root 会被判非法），故 `/root-P`
  * 那种单段路径在真实路由里根本不成立——首跑就是在这里把 root 读成空串而挂死的。
  */
-const P_ROOT = "/var/tmp/dsh-mcp-c/P";
-const W_ROOT = "/var/tmp/dsh-mcp-c/W";
+const P_ROOT = resolve("/var/tmp/dsh-mcp-c/P");
+const W_ROOT = resolve("/var/tmp/dsh-mcp-c/W");
 const tempDirs: string[] = [];
 
 /**

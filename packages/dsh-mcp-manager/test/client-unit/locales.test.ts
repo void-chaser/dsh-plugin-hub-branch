@@ -131,6 +131,11 @@ const DICTIONARY: ReadonlyArray<readonly [string, string, string]> = [
   ],
   ["cwdPlaceholder", "可选工作目录", "Optional working directory"],
   ["pasteTitle", "粘贴 mcpServers JSON 导入", "Paste mcpServers JSON to import"],
+  [
+    "importHint",
+    "支持单层 mcpServers 包装；包装内 enabled: false 会拒绝整批导入。",
+    "One mcpServers wrapper is supported; enabled: false in a wrapper rejects the whole batch.",
+  ],
   ["importJson", "导入 JSON", "Import JSON"],
   ["importedOk", "已导入：{names}", "Imported: {names}"],
   ["importedNone", "（无）", "(none)"],

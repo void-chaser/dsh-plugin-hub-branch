@@ -234,7 +234,6 @@ export async function saveForm(state: McpState, actions: UiActions): Promise<voi
     const payload: Record<string, unknown> = {
       ...server,
       scope: formScopeValue(state),
-      ...currentCwdBody(state),
     };
     // #770-A3：投影 URL（含占位符）永不进入写路径——PATCH 省略即沿用既有；
     // 迁移 POST 无既有可保，含占位符即中止并提示重填真值。
@@ -280,6 +279,17 @@ export async function performSaveRequest(
   server: McpManagerServerInput,
   payload: Record<string, unknown>,
 ): Promise<boolean> {
+  const create = () =>
+    api<unknown>(
+      state.API.servers,
+      jsonWriteInit({
+        ...payload,
+        ...currentCwdBody(state),
+        ...(state.currentCwd || server.cwd
+          ? { cwd: state.currentCwd || undefined, serverCwd: server.cwd ?? null }
+          : {}),
+      }),
+    );
   if (isMigratedEdit(state, server, payload)) {
     // #770-L2：改名/改归属迁移丢 stdio 秘密——POST 新条目无既有可沿用，
     // 省略的 env/headers 即永久丢失。M7 大声失败：原条目有秘密时无条件中止
@@ -294,7 +304,7 @@ export async function performSaveRequest(
       );
       return false;
     }
-    await api<unknown>(state.API.servers, jsonWriteInit(payload));
+    await create();
     await api<unknown>(
       `${state.API.servers}?name=${encodeURIComponent(state.editingName ?? "")}&scope=${state.editing?.scope}`,
       { method: "DELETE" },
@@ -314,7 +324,7 @@ export async function performSaveRequest(
     });
     return true;
   }
-  await api<unknown>(state.API.servers, jsonWriteInit(payload));
+  await create();
   return true;
 }
 
@@ -459,6 +469,7 @@ export function buildQuickAdd(state: McpState, actions: UiActions): HTMLElement 
   // 粘贴 JSON 导入
   const paste = el("section", { class: "dm-section" });
   paste.appendChild(el("h3", { text: t("pasteTitle") }));
+  paste.appendChild(el("p", { class: "dm-import-hint", text: t("importHint") }));
   const pasteBox = el("div", { class: "dm-paste-box" });
   const textarea = el("textarea", {
     class: "dm-full",

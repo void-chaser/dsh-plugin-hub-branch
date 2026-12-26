@@ -70,6 +70,27 @@ describe("路由（makeRoutes / events / health / tool-disable / resume）", () 
     expect(managerState.lastScope).toBe("project");
   });
 
+  it.each([
+    ["global", "/tools"],
+    ["project", "/tools"],
+    ["project", null],
+  ] as const)("POST %s keeps service cwd %s separate", async (scope, serverCwd) => {
+    const res = fakeRes();
+    await find(ROUTES.servers).handler(
+      fakeReq("POST", ROUTES.servers, {
+        name: scope + (serverCwd ? "explicit" : "default"),
+        transport: "stdio",
+        command: "node",
+        cwd: "/session",
+        scope,
+        serverCwd,
+      }),
+      res,
+    );
+    expect(res.state.status).toBe(201);
+    expect(managerState.sessionCwd).toBe("/session");
+    expect(managerState.addedCwd).toBe(serverCwd ?? undefined);
+  });
   it("DELETE ?scope=project 透传 scope", async () => {
     const res = fakeRes();
     await find(ROUTES.servers).handler(

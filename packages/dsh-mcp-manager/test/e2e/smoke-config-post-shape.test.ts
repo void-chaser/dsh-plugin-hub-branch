@@ -7,16 +7,28 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { apply, ROUTES } from "../../lib/index.js";
-import { installCompositionPorts, releaseCompositionPorts } from "../helpers.ts";
-import { fakeCtx, fakeRes, type FakeReq } from "./remaining-smoke-support.ts";
+import type { FakeReq } from "./remaining-smoke-support.ts";
+
+// 每个测试文件在求值包根入口前独占临时 DSH_HOME；共享 gate home 下并行写 version 会 EPERM。
+const isolatedDshHome = mkdtempSync(join(tmpdir(), "dsh-mcp-manager-config-home-"));
+const previousDshHome = process.env.DSH_HOME;
+process.env.DSH_HOME = isolatedDshHome;
+const { apply, ROUTES } = await import("../../lib/index.js");
+const { installCompositionPorts, releaseCompositionPorts } = await import("../helpers.ts");
+const { fakeCtx, fakeRes } = await import("./remaining-smoke-support.ts");
 
 beforeAll(() => {
   installCompositionPorts();
 });
 
 afterAll(() => {
-  releaseCompositionPorts();
+  try {
+    releaseCompositionPorts();
+  } finally {
+    if (previousDshHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousDshHome;
+    rmSync(isolatedDshHome, { recursive: true, force: true });
+  }
 });
 
 /**

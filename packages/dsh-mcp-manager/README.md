@@ -104,7 +104,7 @@ npx @deepseek-ai/dsh plugin --profile web update @wingsky-1/dsh-mcp-manager
 | 服务器管理 | 增删改查（可选项目级/全局）、连接 / 断开 / 重连；配置版本化 JSON，原子写入 |
 | 连接请求 | 界面连接、重连和停止请求异步受理：连接期间显示「连接中」，失败后显示「失败」及错误；刷新页面或切换会话时重新读取宿主内存中的状态。宿主直接调用 `connect` 仍等待连接完成。停止是逻辑停止，不保证底层连接或进程已完全释放；这些运行状态不跨宿主进程重启保留。HTTP `202 Accepted` 表示请求已受理而非操作已完成；兼容调用方应接受所有 2xx 成功响应，并通过状态确认结果。 |
 | 两种传输 | stdio（本地子进程，env 支持 `${ENV}` 引用）与 streamable-http（远程，header 支持 `${ENV}` 引用，自动回传 `Mcp-Session-Id`） |
-| JSON 导入 | 粘贴 mcpServers JSON 文本导入（仅 JSON 格式；不扫描任何应用配置文件） |
+| JSON 导入 | 粘贴 mcpServers JSON 文本导入（支持一层 `{ "mcpServers": { ... } }` 包装；包装内 `enabled: false` 会整批拒绝；仅 JSON 格式，不扫描任何应用配置文件） |
 | 模型工具 | 全部服务器（项目级 / 全局 / runtime 注入）一律经中间层四个原子工具访问：`ws_mcp_list` / `ws_mcp_detail` / `ws_mcp_search` / `ws_mcp_call`，不同工作空间互不冲突；宿主注册名 `mcp__<id>__<tool>`（`id` 按 (工作空间, 服务器名) 随机分配、同一次装配内稳定、不透明；工具名仍受 64 字符 / `[A-Za-z0-9_-]` / 冲突哈希后缀约束）会被从模型工具列表摘除——模型不可见、不得直呼 |
 | 工作空间隔离 | 中间层按调用方会话**调用开始时的活动目录快照**路由到对应工作空间的连接池（在飞调用固定旧 root，新调用取新 root）；server 全名 `@<root>/<server>` 一致性校验防跨空间串台 |
 | 断线重连 | 有界指数退避（500ms 起、30s 上限、10 次后停止后台重试；用户手动连接或 ws_mcp_call 触发可再试） |
@@ -333,6 +333,12 @@ await ctx.wsMcpManager.registerServer({
   source 仅在目标 root/server/tool 策略、外层准入与 parent 活性同时成立时解析该依赖。
   结算即摘除，同一 token 重放或依赖定义被移除/替换后都会拒绝。拒绝文案指路
   `ws_mcp_call` 并写明不要重试本次调用。
+- **归属识别与歧义 fail-closed（BUG-MCP-01）**：模型可见面隐藏与 pre-execute 守卫共用
+  同一套基于已知自有服务器 id 集合的 `matchOwnedRegisteredTools` 判定，按重叠分隔符位置
+  枚举全部合法切分点，不再依赖首个 `__` 截断；因此内部 id 以 `_` 结尾、含前导 `_` 或内含
+  `__` 时仍能准确隐藏并匹配工具级禁用裁决。若同一注册名命中多个自有 id 前缀（归属歧义），
+  先检查全部候选是否命中禁用表，否则 fail-closed 拒绝并指路 `ws_mcp_call`，绝不任取首个
+  前缀。未命中自有集合的官方/兄弟插件合法 `mcp__*` 工具保持可见与放行。
 - **工具级禁用（三入口一致）**：`ws_mcp_call`（callTool 查禁用表）、
   pre-execute guard（`mcp__` 前缀直呼工具）、插件侧声明的纪律裸名工具
   统一走 `isToolDenied` 裁决；禁用只作用于 `mcp__` 前缀工具，拒绝原因附语义声明；

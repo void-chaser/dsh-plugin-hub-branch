@@ -147,6 +147,24 @@ function registerInitialRestrictionCases() {
   });
 }
 
+function registerOwnershipCase() {
+  it("BUG-MCP-01：尾下划线与内部双下划线 ID 的自有工具准确隐藏", () => {
+    const log: string[] = [];
+    const events = makeEvents();
+    const agent = fakeAgent("ownership", log);
+    const names = ["mcp__oC9T1AVzO3E___echo", "mcp__ab__cd__ping", "mcp__other__echo"];
+    const dispose = startAgentVisibility({
+      events: events.port,
+      isOwnedServerId: ownedIds("oC9T1AVzO3E_", "ab__cd"),
+      registeredNames: () => names,
+      logger: makeLogger(),
+    });
+    events.handlers.created[0](agent);
+    expect(log).toEqual(["restrict:ownership[mcp__ab__cd__ping|mcp__oC9T1AVzO3E___echo]"]);
+    dispose();
+  });
+}
+
 function registerCleanupAndFallbackCases() {
   it("A5 agent/disposed 撤该 agent 的限制；域 disposer 撤全部并摘三个监听", () => {
     const log: string[] = [];
@@ -417,6 +435,7 @@ function registerFailureRecoveryCases() {
 }
 describe("visibility 域：mcp__* 的模型可见面隐藏", () => {
   registerInitialRestrictionCases();
+  registerOwnershipCase();
   registerCleanupAndFallbackCases();
   registerRegistryMismatchCases();
   registerConvergenceCases();
