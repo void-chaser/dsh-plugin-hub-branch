@@ -13,7 +13,7 @@
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as catalogApi from "../../src/server/catalog/interface.ts";
 import * as configModelApi from "../../src/server/config/interface.ts";
@@ -110,7 +110,7 @@ describe("makeResolveRoot 基本路由（#1137 语义 A：活动目录优先）"
   });
 
   it("活动目录归一化项目根优先，忽略 header.cwd（不回落 @global）", async () => {
-    expect(await resolveRoot({ session })).toBe("/active-project");
+    expect(await resolveRoot({ session })).toBe(resolve("/active-project"));
   });
 
   it("只有 header.cwd、无有效活动目录时 fail-closed 返回 undefined", async () => {

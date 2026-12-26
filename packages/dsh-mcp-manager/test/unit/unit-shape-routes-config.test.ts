@@ -326,6 +326,26 @@ describe("import/json：字段校验与 skip/overwrite", () => {
     expect(manager.store.find("dup-a")!.command).toBe("echo2");
   });
 
+  it("包装内首项或后项 enabled:false 在任何导入读写前整批 400", async () => {
+    for (const json of [
+      '{"mcpServers":{"off":{"command":"x","enabled":false},"later":{"command":"y"}}}',
+      '{"mcpServers":{"first":{"command":"x"},"off":{"command":"y","enabled":false}}}',
+    ]) {
+      const { manager, importRoute } = importFixture();
+      const find = vi.spyOn(manager.store, "find");
+      const add = vi.spyOn(manager, "add");
+      const update = vi.spyOn(manager, "update");
+      const summary = vi.spyOn(manager, "summary");
+      const res = await callHandler(importRoute, fakeReq("POST", ROUTES.importJson, { json }));
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.payload)).toMatch(/off.*enabled: false/);
+      expect(find).not.toHaveBeenCalled();
+      expect(add).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(summary).not.toHaveBeenCalled();
+    }
+  });
+
   it("非法条目整体 400", async () => {
     const { importRoute } = importFixture();
     const resInvalid = await callHandler(

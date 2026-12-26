@@ -62,15 +62,62 @@ export function fromClaudeEntry(name: string, entry: Record<string, unknown>): S
   return fromStdioEntry(name, entry);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function entryRecord(name: string, value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error(`server "${name}": entry must be an object`);
+  return value;
+}
+
+function isLegacyMcpServersEntry(wrapper: Record<string, unknown>): boolean {
+  return typeof wrapper.command === "string" || typeof wrapper.url === "string";
+}
+
+function isNestedMcpServersWrapper(wrapper: Record<string, unknown>): boolean {
+  const keys = Object.keys(wrapper);
+  const nested = wrapper.mcpServers;
+  return keys.length === 1 && isRecord(nested) && !isLegacyMcpServersEntry(nested);
+}
+
+function validateWrappedEntries(
+  root: Record<string, unknown>,
+  wrapper: Record<string, unknown>,
+): void {
+  if (Object.keys(root).length !== 1) {
+    throw new Error('server "mcpServers": wrapper must be the only top-level entry');
+  }
+  if (Object.keys(wrapper).length === 0) {
+    throw new Error('server "mcpServers": wrapper must contain server entries');
+  }
+  if (isNestedMcpServersWrapper(wrapper)) {
+    throw new Error('server "mcpServers": nested mcpServers wrappers are not supported');
+  }
+  for (const [name, value] of Object.entries(wrapper)) {
+    if (entryRecord(name, value).enabled === false) {
+      throw new Error(
+        `server "${name}": enabled:false (enabled: false) is not supported in mcpServers imports`,
+      );
+    }
+  }
+}
+
+function mapEntries(entries: Record<string, unknown>): ServerConfig[] {
+  return Object.entries(entries).map(([name, entry]) =>
+    fromClaudeEntry(name, entryRecord(name, entry)),
+  );
+}
+
 /** 解析一段 mcpServers JSON 文本为配置列表。 */
 export function parseClaudeJson(text: string): ServerConfig[] {
-  const parsed = JSON.parse(text);
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("JSON must be an object of { serverName: config }");
+  const parsed: unknown = JSON.parse(text);
+  if (!isRecord(parsed)) throw new Error("JSON must be an object of { serverName: config }");
+
+  const wrapper = parsed.mcpServers;
+  if (isRecord(wrapper) && !isLegacyMcpServersEntry(wrapper)) {
+    validateWrappedEntries(parsed, wrapper);
+    return mapEntries(wrapper);
   }
-  return Object.entries(parsed as Record<string, unknown>).map(([name, entry]) => {
-    if (typeof entry !== "object" || entry === null)
-      throw new Error(`server "${name}": entry must be an object`);
-    return fromClaudeEntry(name, entry as Record<string, unknown>);
-  });
+  return mapEntries(parsed);
 }

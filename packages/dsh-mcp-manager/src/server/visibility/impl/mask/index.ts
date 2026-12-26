@@ -2,13 +2,9 @@
  * 按当前 agent 生命周期记忆限制；新层挂好后撤旧层。
  * 普通事件同步对账，只有 session 发布重入可在栈后重试一次。
  */
+import { matchOwnedRegisteredTools } from "../../../shared/interface.ts";
 import type { AgentFace } from "../../../shared/interface.ts";
 import type { StartAgentVisibilityArgs } from "../../interface.ts";
-
-/** 注册名的前缀（与 server/shared/tool-names.ts 的唯一派生点同源，这里只读不造名）。 */
-const MCP_PREFIX = "mcp__";
-/** id 段与工具段之间的分隔符（`mcp__<id>__<tool>`）。 */
-const ID_SEPARATOR = "__";
 
 interface AgentRecord {
   face: AgentFace;
@@ -31,12 +27,6 @@ interface DenyLists {
   batched: string[];
 }
 
-/** 取注册名的 id 段（调用方已保证 `mcp__<id>__<tool>` 形状且三段非空，此处不做校验）。 */
-function idOf(name: string): string {
-  const rest = name.slice(MCP_PREFIX.length);
-  return rest.slice(0, rest.indexOf(ID_SEPARATOR));
-}
-
 /**
  * 宿主 `restrict` 的“未知名字”类错误判定：挂载与收集之间的 TOCTOU 缝里，名在收集时在册、
  * 挂载时已销是常态，只跳过、不阻断整单。判定耦合宿主报错文案（`names unknown global tool`），
@@ -49,10 +39,9 @@ function isUnknownNameError(error: unknown): boolean {
 
 /**
  * 从**活注册面**现算 deny 名单：只收 own 集合命中的 `mcp__<id>__<tool>`。官方/兄弟插件
- * 直接装载的 `mcp__<serverName>__<tool>` 与 `ws_mcp_*` 四原子都保持模型可见。own 集合由
- * 装载路径在实例出现时登记，不依赖 `units` 交集——连接翻转期（先销工具后清账本，或先注册
- * 工具后回填 id）两边会错位，交集口径会系统性偏向泄漏（#922）。名单整体批量挂载，失败时
- * 仍按逐名回退。
+ * 直接装载的 `mcp__<serverName>__<tool>` 与 `ws_mcp_*` 四原子都保持模型可见。
+ * 归属判定复用共享层 `matchOwnedRegisteredTools`，与 pre-execute 守卫同源，避免
+ * id 含尾部 `_` 或内部 `__` 时被首个 `__` 误切导致泄漏（BUG-MCP-01）。
  */
 function collectDenyNames(
   isOwnedServerId: (id: string) => boolean,
@@ -60,11 +49,8 @@ function collectDenyNames(
 ): DenyLists {
   const deny = new Set<string>();
   for (const name of registeredNames()) {
-    if (typeof name !== "string" || !name.startsWith(MCP_PREFIX)) continue;
-    const rest = name.slice(MCP_PREFIX.length);
-    const separator = rest.indexOf(ID_SEPARATOR);
-    if (separator <= 0 || separator + ID_SEPARATOR.length >= rest.length) continue;
-    if (!isOwnedServerId(idOf(name))) continue;
+    if (typeof name !== "string") continue;
+    if (matchOwnedRegisteredTools(name, isOwnedServerId).length === 0) continue;
     deny.add(name);
   }
   const sorted = [...deny].sort();

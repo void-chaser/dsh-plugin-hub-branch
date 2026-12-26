@@ -24,6 +24,32 @@ function temporaryNameFor(file: string): string {
   return `${file}.${process.pid}.${Date.now().toString(36)}.${randomBytes(6).toString("hex")}.tmp`;
 }
 
+const LOCK_CODES: readonly unknown[] = ["EPERM", "EBUSY", "EACCES"];
+const RETRY_MS = [5, 10, 20, 40, 60, 75, 85, 85];
+
+function errorCode(cause: unknown): unknown {
+  return typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined;
+}
+
+function isWindowsLockError(cause: unknown): boolean {
+  return process.platform === "win32" && LOCK_CODES.includes(errorCode(cause));
+}
+
+async function replaceFile(temporary: string, file: string): Promise<void> {
+  let firstFailure: unknown;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(temporary, file);
+      return;
+    } catch (cause) {
+      if (!isWindowsLockError(cause)) throw cause;
+      firstFailure ??= cause;
+      if (attempt >= RETRY_MS.length) throw firstFailure;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS[attempt]));
+    }
+  }
+}
+
 /** 建目录并落登记的 mode：插件自有目录 0o700，项目 `.dsh/` 随项目自身权限模型。 */
 export async function ensureDir(dir: string): Promise<void> {
   const mode = directoryMode(dir);
@@ -42,7 +68,7 @@ async function writeOnce(file: string, data: string): Promise<void> {
       data,
       mode === null ? { encoding: "utf8" } : { encoding: "utf8", mode },
     );
-    await rename(temporary, file);
+    await replaceFile(temporary, file);
   } catch (cause) {
     // 清理失败不掩盖原错误：调用方要看到的是「为什么没写成」，不是「清理也没成」。
     await rm(temporary, { force: true }).catch(() => undefined);
@@ -65,10 +91,14 @@ export function writeFileAtomic(file: string, data: string): Promise<void> {
 
 /** 容错读全文：不存在 / 不可读 / 是目录一律回落 null，由各域按既有语义回落空值。 */
 export async function readTextFile(file: string): Promise<string | null> {
-  try {
-    return await readFile(file, "utf8");
-  } catch {
-    return null;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await readFile(file, "utf8");
+    } catch (cause) {
+      if (errorCode(cause) === "ENOENT" || !isWindowsLockError(cause)) return null;
+      if (attempt >= RETRY_MS.length) return null;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS[attempt]));
+    }
   }
 }
 

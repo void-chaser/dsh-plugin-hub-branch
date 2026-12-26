@@ -185,8 +185,14 @@ async function createServer(
   try {
     const rec = body as Record<string, unknown>;
     const scope = workspace.normalizeScope(rec.scope as string);
+    // Legacy clients sent one cwd for both the session and the child process.
+    const { serverCwd, ...input } = rec;
+    if (serverCwd !== undefined) {
+      if (serverCwd === null) delete input.cwd;
+      else input.cwd = serverCwd;
+    }
     if (typeof rec.cwd === "string" && rec.cwd !== "") await manager.setSession(rec.cwd);
-    const created = await manager.add(rec, scope);
+    const created = await manager.add(input, scope);
     // #770-L3 只读投影：200 响应 server 字段不再明文回显写路径原文（与 A3 同一红线伞）。
     // 缺省回落原文：外部 RoutesManager 实现未提供 summarize 时自身无秘密可泄（同 redactError 兼容口径）。
     const server =

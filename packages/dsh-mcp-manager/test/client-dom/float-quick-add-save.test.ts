@@ -270,6 +270,19 @@ describe("quick-add：saveForm 全链路", () => {
     await saveForm(s, actions);
     const body = JSON.parse(String(fetchFake.calls[0]!.body)) as Record<string, unknown>;
     expect(body.cwd).toBe("/w");
+    expect(body.serverCwd).toBeNull();
+  });
+
+  it("快速接入保留服务启动目录与会话目录", async () => {
+    const s = builtState({ currentCwd: "/project" });
+    s.formName!.value = "echo";
+    s.formCommand!.value = "node";
+    s.formCwd!.value = "/tools";
+    await saveForm(s, makeActions().actions);
+    expect(JSON.parse(String(fetchFake.calls[0]!.body))).toMatchObject({
+      cwd: "/project",
+      serverCwd: "/tools",
+    });
   });
 
   it("scope 由表单决定并进 payload", async () => {
@@ -465,11 +478,12 @@ describe("quick-add：buildQuickAdd 页面构建", () => {
     expect(state.formCommand!.value).toBe("");
   });
 
-  it("页面含粘贴导入区与结果容器", () => {
+  it("页面含粘贴导入区与双语约束提示", () => {
     const s = builtState();
     const page = buildQuickAdd(s, makeActions().actions);
     expect(page.querySelector(".dm-result")).not.toBeNull();
     expect(page.querySelector(".dm-paste-box textarea")).not.toBeNull();
+    expect(page.querySelector(".dm-import-hint")).not.toBeNull();
   });
 });
 

@@ -136,7 +136,7 @@ describe("#770 B2：symlink 双拼写收敛到同一项目根", () => {
       mkdirSync(join(realProj, ".git"), { recursive: true });
       mkdirSync(join(realProj, "sub"), { recursive: true });
       const linkProj = join(base, "link-proj");
-      symlinkSync(realProj, linkProj, "dir");
+      symlinkSync(realProj, linkProj, process.platform === "win32" ? "junction" : "dir");
       return await body({
         base,
         realProj,

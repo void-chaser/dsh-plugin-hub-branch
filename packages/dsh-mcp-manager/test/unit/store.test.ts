@@ -478,6 +478,42 @@ describe("parseClaudeJson：形状校验", () => {
   it("坏 JSON → SyntaxError", () => {
     expect(() => parseClaudeJson("{oops")).toThrow(SyntaxError);
   });
+
+  it("单层 mcpServers 包装解析 stdio/http，包含合法 mcpServers 服务器名", () => {
+    const servers = parseClaudeJson(
+      JSON.stringify({
+        mcpServers: {
+          local: { command: "node", args: ["server.js"] },
+          remote: { url: "https://example.test/mcp" },
+          mcpServers: { command: "node" },
+        },
+      }),
+    );
+    expect(servers.map(({ name }) => name)).toEqual(["local", "remote", "mcpServers"]);
+  });
+
+  it("空包装、双层包装与带顶层兄弟的包装均拒绝", () => {
+    for (const input of [
+      '{"mcpServers":{}}',
+      '{"mcpServers":{"mcpServers":{"local":{"command":"node"}}}}',
+      '{"mcpServers":{"local":{"command":"node"}},"other":{"command":"x"}}',
+      '{"other":{"command":"x"},"mcpServers":{"local":{"command":"node"}}}',
+    ]) {
+      expect(() => parseClaudeJson(input)).toThrow();
+    }
+  });
+
+  it("包装内 enabled:false 整批拒绝，但旧裸映射语义不变", () => {
+    expect(() =>
+      parseClaudeJson(
+        '{"mcpServers":{"first":{"command":"node"},"off":{"command":"x","enabled":false}}}',
+      ),
+    ).toThrow(/off.*enabled: false/);
+    expect(parseClaudeJson('{"off":{"command":"x","enabled":false}}')).toHaveLength(1);
+    expect(parseClaudeJson('{"mcpServers":{"command":"node","enabled":false}}')[0]?.name).toBe(
+      "mcpServers",
+    );
+  });
 });
 
 // B17：save 失败时 tmp 残留必须清理（唯一 tmp 名 + 失败清理） ----

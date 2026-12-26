@@ -23,8 +23,13 @@ import type {
   ToolRunContext,
 } from "@deepseek-ai/dsh-tools";
 import type { McpMiddleware, ProjectUnit } from "../connection/runtime/interface.ts";
-import { LIST_DEFAULT_TOOLS_PER_SERVER } from "../shared/interface.ts";
-import type { ModelContentBlock } from "../shared/interface.ts";
+import {
+  LIST_DEFAULT_TOOLS_PER_SERVER,
+  MCP_TOOL_PREFIX,
+  MCP_TOOL_SEPARATOR,
+  matchOwnedRegisteredTools,
+} from "../shared/interface.ts";
+import type { ModelContentBlock, RegisteredToolSplit } from "../shared/interface.ts";
 import { MIDDLEWARE_GLOBAL_ROOT } from "../../shared/interface.ts";
 import type { McpStatsCollector } from "../stats/interface.ts";
 import type { DisabledToolsMap } from "../store/interface.ts";
@@ -788,12 +793,13 @@ function handleCallGuard(args: unknown, mw: McpMiddleware): PreToolDecision | un
  */
 type ServerIdResolver = (id: string) => { root: string; server: string } | undefined;
 
-/** 注册名 `mcp__<id>__<tool>` → (id 段, 工具裸名)；无 `__` 或空工具名 → undefined（不归本守卫管）。 */
+/** 注册名 `mcp__<id>__<tool>` → (id 段, 工具裸名)；无 `mcp__` 前缀、无分隔或空工具名 → undefined。 */
 export function splitRegisteredName(name: string): { segment: string; tool: string } | undefined {
-  const rest = name.slice("mcp__".length);
-  const separator = rest.indexOf("__");
+  if (typeof name !== "string" || !name.startsWith(MCP_TOOL_PREFIX)) return undefined;
+  const rest = name.slice(MCP_TOOL_PREFIX.length);
+  const separator = rest.indexOf(MCP_TOOL_SEPARATOR);
   if (separator <= 0) return undefined;
-  const tool = rest.slice(separator + 2);
+  const tool = rest.slice(separator + MCP_TOOL_SEPARATOR.length);
   if (tool === "") return undefined;
   return { segment: rest.slice(0, separator), tool };
 }
@@ -824,8 +830,9 @@ export function globalScopeToolDisabled(
 ): boolean {
   return disabledTools?.get(MIDDLEWARE_GLOBAL_ROOT)?.get(server)?.has(tool) === true;
 }
-async function handleDirectMcpGuard(
+async function evaluateDirectMcpCandidate(
   name: string,
+  candidate: RegisteredToolSplit,
   agent: unknown,
   disabledTools: DisabledToolsMap | undefined,
   resolveRoot: (agent: unknown) => Promise<string | undefined>,
@@ -835,18 +842,10 @@ async function handleDirectMcpGuard(
     workspace: { fullServerName },
     pipeline: { isToolDenied, toolDisabledReason },
   } = injectPorts.get();
-  const split = splitRegisteredName(name);
-  if (split === undefined) return undefined;
-  const { segment, tool } = split;
-  // B11（规格化不可逆；#903 B-M4 由 fail-open 改 fail-closed）：server/tool 名含连续
-  // 双下划线时，第一个 `__` 分割无法唯一还原 (server, tool)（mcp__my__sv__t 既可能是
-  // server="my"+tool="sv__t"，也可能是 server="my__sv"+tool="t"）——tool 段仍含 `__`
-  // 即存在歧义。放行会让已禁用的含 __ 工具经直呼路径绕过禁用（dispatch 侧
-  // normalizeToolName 对跨 server 前缀是 fail-closed，见 workspace/impl/full-name），
-  // 故此处同样 fail-closed：拒绝并指往 ws_mcp_call（裸名确定性裁决，含 __ 工具经由
-  // 该路径照常用）。映射表列入后续增强；不改 publicToolName/INVALID_NAME_CHARS
-  // （防冲击官方 mcp__ 契约）。
-  if (tool.includes("__")) {
+  const { segment, tool } = candidate;
+  // B11（规格化不可逆；#903 B-M4 由 fail-open 改 fail-closed）：tool 段仍含 `__`
+  // 说明 server/tool 边界仍存在歧义，拒绝并指往 ws_mcp_call 裸名确定性裁决。
+  if (tool.includes(MCP_TOOL_SEPARATOR)) {
     return {
       kind: "deny",
       reason:
@@ -854,9 +853,8 @@ async function handleDirectMcpGuard(
         "请经 ws_mcp_call 用服务器裸名与工具裸名调用（该路径确定性裁决）",
     };
   }
-  // id 反解（#767 S1-5b 裁定 AG③ / S1-4d 遗留缺口）：注册名中段是 (root, name) 分配的 id，
-  // 不是裸服务器名——不反解就把它当 server 名查禁用表，工具级禁用对直呼路径**恒 miss**。
-  // 反查不到时按裸名解释：未登记 id 的注册面（旧形态名、测试注入的假条目）口径不变。
+  // id 反解（#767 S1-5b 裁定 AG③ / S1-4d 遗留缺口）：使用已匹配的精确 id 段反查禁用表，
+  // 不再重新按首个 `__` 切分，避免尾 `_` 或内含 `__` 的 id 绕过工具级禁用。
   const { server, root } = await resolveRegisteredTarget(
     agent,
     segment,
@@ -898,9 +896,12 @@ function resolveServerIdFor(mw: McpMiddleware): ServerIdResolver {
 /**
  * 本地自有 `mcp__` 注册名的裁决。
  *
- * 共存边界：只裁决本插件 own 集合里的注册名。官方/兄弟插件直接装载的
- * `mcp__<serverName>__<tool>` 不归本包管，必须原样放行（不 deny、不改名）。
- * 形状不良或 id 未登记的 mcp__ 同样不认领——它们不可能是本地安装的实例。
+ * 共存边界：只裁决本插件 own 集合命中的注册名，归属判定复用共享层
+ * `matchOwnedRegisteredTools`（与 visibility 遮罩同源）。官方/兄弟插件直接装载的
+ * `mcp__<serverName>__<tool>` 不命中 own 集合时原样放行（不 deny、不改名）。
+ *
+ * 多候选歧义（例如同时拥有 `foo` 与 `foo_` 且收到 `mcp__foo___echo`）禁止任取首个：
+ * 先核查全部候选是否命中禁用记录，未命中则返回歧义 fail-closed 拒绝。
  *
  * @returns undefined 表示不认领（调用方直接 next），否则返回本包的裁决。
  */
@@ -911,23 +912,39 @@ async function ownedMcpNameDecision(
   resolveRoot: (agent: unknown) => Promise<string | undefined>,
   hostResolveServerId?: ServerIdResolver,
 ): Promise<PreToolDecision | undefined> {
-  const registered = splitRegisteredName(name);
-  if (registered === undefined || !mw.ownsServerId(registered.segment)) return undefined;
-  // 直连账本优先、池侧兜底：project/off 下全局直连条目的 id 只在本层反查得到，
-  // 而 all/project 的池条目只在单元表里。
-  //
-  // 顺序承重：**先前缀、后解析、最后兜底拒**。前缀命中即「这是内部注册名」，
-  // 后面的解析只用来挑一条更具体的 deny 文案（工具级禁用 / 双下划线歧义），
-  // 不再决定放行与否——因此哈希名、截断名、以及解析不出来的畸形名一律落到兜底拒，
-  // 不依赖 splitRegisteredName 能否反解（RECON 绕过面：把反解改成 fail-open 即可
-  // 复活直呼）。
+  const matches = matchOwnedRegisteredTools(name, (id) => mw.ownsServerId(id));
+  if (matches.length === 0) return undefined;
   const poolResolve = resolveServerIdFor(mw);
-  const decision = await handleDirectMcpGuard(
+  const resolveServerId: ServerIdResolver = (id) => hostResolveServerId?.(id) ?? poolResolve(id);
+  if (matches.length > 1) {
+    for (const candidate of matches) {
+      const decision = await evaluateDirectMcpCandidate(
+        name,
+        candidate,
+        agent,
+        mw.disabledTools,
+        resolveRoot,
+        resolveServerId,
+      );
+      if (decision?.kind === "deny" && decision.reason.includes("已被用户在「MCP」浮窗禁用")) {
+        return decision;
+      }
+    }
+    return {
+      kind: "deny",
+      reason:
+        `工具注册名 ${JSON.stringify(name)} 命中多个已管理服务器前缀，无法唯一判定归属；` +
+        "请经 ws_mcp_call 以服务器全名 + 工具裸名调用（同一次调用不要重试本条）",
+    };
+  }
+  // 单一精确匹配：直接沿用已确认的 (segment, tool)，不再重新用首个 `__` 切分。
+  const decision = await evaluateDirectMcpCandidate(
     name,
+    matches[0],
     agent,
     mw.disabledTools,
     resolveRoot,
-    (id) => hostResolveServerId?.(id) ?? poolResolve(id),
+    resolveServerId,
   );
   if (decision !== undefined) return decision;
   return {
