@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import { readState, stopBrowser, ensureBrowser, listPages, Page, hostUrl, SNAPSHOT_FN } from '../../../scripts/lib/ui.mjs';
+import { delay } from '../../../scripts/env.mjs';
+const stDir='WORKSPACE/dsh-plugin-hub/research/rc3-acceptance/round-4/r4-20261217-221006/temp/state-mcp';
+console.log('states', fs.readdirSync(stDir).join(','));
+const old=readState('browser'); console.log('old browser', old.pid, old.port);
+stopBrowser(); await delay(1200);
+const b=await ensureBrowser(); console.log('new browser', JSON.stringify(b));
+const pages=await listPages(b.port); console.log('pages', pages.length);
+const page=await Page.attach(pages[0]); await page.setViewport(1440,1000); await page.goto(hostUrl('mcp'), 2500); await delay(1200);
+const s=await page.eval(async()=>{ const r=await fetch('/api/dsh-mcp/servers'); const j=await r.json(); return {status:r.status, n:j.summary?.servers?.length, cwd:j.summary?.cwd, st:j.summary?.counts}; });
+console.log('after final reload', JSON.stringify(s));
+const t=await page.eval(()=>({title:document.title, body:document.body.innerText.slice(0,120).replace(/\n/g,' | ')})); console.log(t);
+await page.screenshot('29-final-in-range-reload'); await page.close();

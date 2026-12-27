@@ -1,0 +1,16 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { HP, delay } from './env.mjs';
+import { readState, listPages, Page, hostUrl, SNAPSHOT_FN } from './ui.mjs';
+import { dismissOnboarding } from './flows.mjs';
+const b = readState('browser'); const pages = await listPages(b.port); console.log(pages.map(p=>({t:p.type,u:p.url.split('?')[0]})));
+const t = pages.find(p=>p.type==='page' && p.url.startsWith('http://127.0.0.1:10401'));
+const page = await Page.attach(t); await page.setViewport(1440,1000);
+await page.goto(await hostUrl('mcp'), 1500); await delay(800);
+let snap = await page.eval(SNAPSHOT_FN); console.log('before:', snap.body.slice(0,500).replace(/\n+/g,' | '));
+await dismissOnboarding(page); await delay(1200);
+snap = await page.eval(SNAPSHOT_FN); fs.writeFileSync(path.join(HP,'logs','02-after-onboarding-snapshot.json'), JSON.stringify(snap,null,2));
+await page.screenshot('02-after-onboarding');
+console.log('after:', snap.body.slice(0,900).replace(/\n+/g,' | '));
+console.log('buttons:', snap.buttons.map(b=>(b.aria||b.text||'').slice(0,30)).filter(Boolean).slice(0,40).join(' / '));
+console.log('events', JSON.stringify(page.takeEvents()).slice(0,800));
+await page.close();

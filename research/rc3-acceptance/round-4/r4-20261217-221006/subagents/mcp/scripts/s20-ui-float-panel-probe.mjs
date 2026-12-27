@@ -1,0 +1,10 @@
+import { attach, api, saveJson, sleep, snap } from './mcp-lib.mjs';
+const page=await attach(); page.takeEvents();
+const clicked=await page.eval(()=>{ const b=document.querySelector('[data-dsh-mcp-float],button[aria-label^="MCP 管理器"]'); if(!b) return null; b.click(); return (b.innerText||'').slice(0,40); });
+console.log('float click', clicked); await sleep(1200);
+let sn=await snap(page); console.log('popover body tail', JSON.stringify(sn.body.slice(-900)));
+await page.screenshot('20-mcp-float-panel');
+const btns=await page.eval(()=>[...document.querySelectorAll('button')].filter(b=>b.getClientRects().length>0).map(b=>({t:(b.innerText||'').trim().slice(0,30),a:b.getAttribute('aria-label'),cls:(typeof b.className==='string'?b.className:'').slice(0,30)})).filter(x=>x.t||x.a).slice(-45));
+console.log('buttons tail', JSON.stringify(btns).slice(-3000));
+saveJson('s20-float-popover-snapshot.json', sn);
+await page.close();

@@ -1,0 +1,1 @@
+const {createRequire}=require('node:module');const r=createRequire(process.argv[1]+'/package.json');const {PROFILE_TEMPLATES}=r('@deepseek-ai/dsh-official-bundles');console.log(JSON.stringify(PROFILE_TEMPLATES,null,2));

@@ -1,0 +1,13 @@
+import { ensureBrowser, listPages, Page, hostUrl } from './lib/ui.mjs';
+import { delay } from './env.mjs';
+const b = await ensureBrowser(); const origin = new URL(hostUrl('a')).origin; const t = (await listPages(b.port)).find(p => p.url.startsWith(origin));
+const page = await Page.attach(t); await page.setViewport(1280, 900); await delay(300);
+await page.eval(() => { const b=[...document.querySelectorAll('button,[role=tab]')].find(x=>x.innerText.trim()==='适配器'); if(b) b.click(); }); await delay(800);
+const clicked = await page.eval(() => { const hs=[...document.querySelectorAll('button.dou-provHead')]; const h=hs.find(x=>x.innerText.includes('r3mock')); if(h){h.click(); return true;} return false; });
+await delay(700); console.log('clicked', clicked);
+const txt = await page.eval(() => { const ds=[...document.querySelectorAll('[role=dialog]')].filter(d=>d.innerText.includes('Settings · Provider Usage')); return ds[0].innerText; });
+console.log('AFTER', txt.slice(0,3000));
+const els = await page.eval(() => [...document.querySelectorAll('input,button,textarea')].filter(e => e.getBoundingClientRect().width>0).filter(e => /适配|检测|路径|添加|r3mock/i.test((e.innerText||'') + (e.getAttribute('placeholder')||'') + (e.getAttribute('aria-label')||''))).map(e => ({tag:e.tagName, type:e.type, txt:(e.innerText||'').trim().slice(0,40), ph:e.getAttribute('placeholder'), aria:e.getAttribute('aria-label'), cls:String(e.className||'').slice(0,40)})));
+console.log('ELS', JSON.stringify(els).slice(0,2500));
+await page.screenshot('u-08-usage-adapters-r3mock', false);
+await page.close(); process.exit(0);

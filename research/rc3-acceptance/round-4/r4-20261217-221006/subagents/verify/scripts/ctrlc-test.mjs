@@ -1,0 +1,11 @@
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+const out=process.argv[2];
+const child=spawn(process.execPath,['-e',"process.on('SIGINT',()=>{require('fs').appendFileSync(process.argv[1],'GOT_SIGINT\\n');process.exit(130)}); require('fs').appendFileSync(process.argv[1],'READY '+process.pid+'\\n'); setTimeout(()=>{},60000);",out],{detached:true,windowsHide:false,stdio:'ignore'});
+child.unref(); console.log(child.pid);
+await new Promise(r=>setTimeout(r,1500));
+const r=spawnSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',process.argv[3],'-TargetPid',String(child.pid)],{encoding:'utf8'});
+console.log('sender',r.status,r.stdout.trim(),r.stderr.slice(0,500));
+await new Promise(r=>setTimeout(r,2000));
+console.log('log',fs.readFileSync(out,'utf8'));
+console.log('alive',(()=>{try{process.kill(child.pid,0);return true}catch{return false}})());

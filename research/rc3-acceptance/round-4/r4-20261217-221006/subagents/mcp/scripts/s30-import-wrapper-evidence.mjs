@@ -1,0 +1,25 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { readState, writeState, startHost, stopHost, stopBrowser, ensureBrowser, listPages, Page, hostUrl } from '../../../scripts/lib/ui.mjs';
+import { delay } from '../../../scripts/env.mjs';
+import { saveJson, api, sleep } from './mcp-lib.mjs';
+const P='WORKSPACE/dsh-plugin-hub/research/rc3-acceptance/round-4/r4-20261217-221006/temp/cwd-mcp/proj-p';
+const hs=await startHost('mcp',{port:9211,tag:'s30-evidence'}); console.log('host', hs.pid, hs.origin);
+let b=await ensureBrowser(); console.log('browser', b.pid, b.port);
+await delay(1200);
+let pages=await listPages(b.port); let t=pages.find(p=>p.type==='page');
+let page=await Page.attach(t); await page.setViewport(1440,1000); await page.goto(hostUrl('mcp'),2500); await sleep(2500);
+const h=await api(page,'/api/dsh-mcp/health'); const s=await api(page,'/api/dsh-mcp/servers');
+console.log('health', h.status, h.text.slice(0,200)); console.log('servers', s.status, 'n=', s.json?.summary?.servers?.length, JSON.stringify(s.json?.summary?.counts));
+saveJson('s30-after-restart-health.json', h.json); saveJson('s30-after-restart-servers.json', s.json);
+const wrapper={mcpServers:{'import-wrap-1':{command:'node',args:['x.js'],env:{A:'b'}}}};
+const r=await api(page,'/api/dsh-mcp/import/json','POST',{json:JSON.stringify(wrapper),scope:'project',cwd:P});
+console.log('wrapped import', r.status, r.text); saveJson('s30-import-wrapper-response.json',{request:{jsonShape:'{mcpServers:{...}}',scope:'project',cwd:P},status:r.status,text:r.text});
+const plain={ 'import-plain-probe-DO-NOT-ADD': {command:'node',args:['x.js']} };
+const r0=await api(page,'/api/dsh-mcp/import/json','POST',{json:JSON.stringify(plain),scope:'project',cwd:P,overwrite:true}); console.log('plain probe (control, command invalid but parser accepts):', r0.status, r0.text.slice(0,300)); saveJson('s30-import-plain-control.json',{status:r0.status,text:r0.text});
+if(r0.status===200){ const d=await api(page,'/api/dsh-mcp/servers?name=import-plain-probe-DO-NOT-ADD&scope=project&cwd='+encodeURIComponent(P),'DELETE'); console.log('cleanup probe server', d.status); saveJson('s30-import-plain-control-cleanup.json',{status:d.status,text:d.text.slice(0,500)}); }
+await page.screenshot('30-import-wrapper-probe'); await page.close();
+stopHost('mcp',{tag:'s30-evidence'}); stopBrowser(); await delay(1000);
+const after={host:readState('host-mcp'),browser:readState('browser')}; console.log('after state', after.host?.pid, after.browser?.pid);
+fs.writeFileSync(path.join('WORKSPACE/dsh-plugin-hub/research/rc3-acceptance/round-4/r4-20261217-221006/logs/subagents/mcp','cleanup-after-s30.json'), JSON.stringify({note:'second cleanup after re-opening host/browser only for import-wrapper evidence',hostPid:hs.pid,browserPid:b.pid},null,2));
+console.log('DONE');

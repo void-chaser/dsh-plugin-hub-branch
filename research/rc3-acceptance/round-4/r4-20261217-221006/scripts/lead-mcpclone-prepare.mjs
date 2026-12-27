@@ -1,0 +1,7 @@
+import fs from 'node:fs'; import path from 'node:path'; import {R4} from './env.mjs';
+const H=path.join(R4,'temp','home-mcp'), C=path.join(R4,'temp','cwd-mcp'); const HD=path.join(R4,'temp','home-mclone'), CD=path.join(R4,'temp','cwd-mclone');
+if(HD!==path.join(R4,'temp','home-mclone')||CD!==path.join(R4,'temp','cwd-mclone')) throw new Error('bad target');
+for(const d of [HD,CD]){fs.rmSync(d,{recursive:true,force:true});} fs.cpSync(H,HD,{recursive:true}); fs.cpSync(C,CD,{recursive:true});
+const prof=path.join(HD,'profiles','verify_rc4_mcp'); fs.renameSync(prof,path.join(HD,'profiles','verify_rc4_mclone'));
+fs.mkdirSync(path.join(R4,'logs','subagents','mclone'),{recursive:true}); let changed=0; const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name); if(e.isDirectory()){if(e.name==='node_modules') continue; walk(p);} else {let s=fs.readFileSync(p,'utf8'); const t=s.replaceAll('cwd-mcp','cwd-mclone').split('logs\\\\subagents\\\\mcp').join('logs\\\\subagents\\\\mclone').split('logs/subagents/mcp').join('logs/subagents/mclone').split('127.0.0.1:9210').join('127.0.0.1:9441'); if(t!==s){fs.writeFileSync(p,t); changed++;}}}}; walk(HD); walk(CD); console.log('cloned; text files changed',changed);
+const pp=path.join(HD,'profiles','verify_rc4_mclone','cordis.patch.yml'); const s=fs.readFileSync(pp,'utf8'); if(s.includes('127.0.0.1:9210')) throw new Error('port not replaced'); console.log(s.split('\n').filter(x=>x.includes('baseURL')));

@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import { hostUrl } from '../../../scripts/lib/ui.mjs';
+import { attach, api, saveJson, sleep, snap } from './mcp-lib.mjs';
+const page=await attach(); page.takeEvents();
+const sum=async(tag)=>{ const r=await api(page,'/api/dsh-mcp/servers'); const s=r.json?.summary||r.json||{}; console.log(tag, JSON.stringify({cwd:s.cwd?.split('cwd-mcp\\')[1]||s.cwd, root:(s.projectRoot||'').split('cwd-mcp\\')[1], n:(s.servers||[]).length})); return s; };
+const warnCount=(ev)=>ev.filter(e=>JSON.stringify(e.text||'').includes('dsh-mcp-manager')||JSON.stringify(e.text||'').includes('读不到当前会话')).length;
+const ev2=await page.takeEvents(); await page.goto(hostUrl('mcp'),2500); await sleep(1200); let ev=page.takeEvents(); console.log('after reload P warnings', warnCount(ev), 'all', ev.length); saveJson('s26-reload-P-events.json', ev); await sum('after reload P');
+let clicked=await page.eval(()=>{ const b=[...document.querySelectorAll('button[aria-label]')].find(b=>b.getAttribute('aria-label').includes('R4 MCP workspace W') && b.getAttribute('aria-label').includes('新建会话')); if(!b) return null; b.click(); return b.getAttribute('aria-label'); }); console.log('clicked W new', clicked); await sleep(2000); await sum('after W'); ev=page.takeEvents(); console.log('after W switch warnings', warnCount(ev), JSON.stringify(ev).slice(0,400));
+await page.goto(hostUrl('mcp'),2500); await sleep(1200); ev=page.takeEvents(); console.log('after reload W warnings', warnCount(ev), 'all', ev.length); saveJson('s26-reload-W-events.json', ev); await sum('after reload W'); let sn=await snap(page); console.log('W body', sn.body.slice(0,160).replace(/\n/g,' | '));
+clicked=await page.eval(()=>{ const b=[...document.querySelectorAll('button[aria-label]')].find(b=>b.getAttribute('aria-label').includes('R4 MCP workspace P') && b.getAttribute('aria-label').includes('新建会话')); if(!b) return null; b.click(); return b.getAttribute('aria-label'); }); console.log('clicked P new', clicked); await sleep(2000); await sum('after P back'); ev=page.takeEvents(); console.log('after P switch warnings', warnCount(ev));
+await page.goto(hostUrl('mcp'),2500); await sleep(1200); ev=page.takeEvents(); console.log('after reload P2 warnings', warnCount(ev), 'all', ev.length); saveJson('s26-reload-P2-events.json', ev); await sum('after reload P2');
+await page.screenshot('26-warning-multi-workspace'); await page.close();

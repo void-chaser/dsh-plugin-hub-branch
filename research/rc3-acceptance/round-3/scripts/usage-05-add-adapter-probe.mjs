@@ -1,0 +1,14 @@
+import { ensureBrowser, listPages, Page, hostUrl } from './lib/ui.mjs';
+import { delay, R3 } from './env.mjs';
+import path from 'node:path';
+const b = await ensureBrowser(); const origin = new URL(hostUrl('a')).origin; const t = (await listPages(b.port)).find(p => p.url.startsWith(origin));
+const page = await Page.attach(t); await page.setViewport(1280, 900); await delay(300);
+const btn = await page.eval(() => { const bs=[...document.querySelectorAll('button')].filter(x=>x.getBoundingClientRect().width>0 && x.innerText.trim()==='+ 添加适配器'); return bs.length; });
+console.log('addButtons', btn);
+await page.eval(() => { const bs=[...document.querySelectorAll('button')].filter(x=>x.getBoundingClientRect().width>0 && x.innerText.trim()==='+ 添加适配器'); bs[0]?.click(); }); await delay(700);
+const txt = await page.eval(() => { const ds=[...document.querySelectorAll('[role=dialog]')].filter(d=>d.innerText.includes('Settings · Provider Usage')); return ds[0].innerText.slice(-2000); });
+console.log('AFTER', txt);
+const els = await page.eval(() => [...document.querySelectorAll('[role=dialog] input,[role=dialog] textarea,[role=dialog] button')].filter(e => e.getBoundingClientRect().width>0).map(e => ({tag:e.tagName, type:e.type, txt:(e.innerText||'').trim().slice(0,40), ph:e.getAttribute('placeholder'), aria:e.getAttribute('aria-label'), cls:String(e.className||'').slice(0,40), value:(e.value||'').slice(0,60)})).filter(x=>/适配|检测|路径|添加|mjs|文件|确认/i.test(x.txt+x.ph+x.aria)));
+console.log('ELS', JSON.stringify(els).slice(0,2500));
+await page.screenshot('u-09-adapter-add-dialog', false);
+await page.close(); process.exit(0);

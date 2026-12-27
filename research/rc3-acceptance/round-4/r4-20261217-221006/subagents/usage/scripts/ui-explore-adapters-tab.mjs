@@ -1,0 +1,15 @@
+import { delay, cleanText } from '../../../scripts/env.mjs';
+import { SNAPSHOT_FN, clickText } from '../../../scripts/lib/ui.mjs';
+import { openSettings } from '../../../scripts/lib/flows.mjs';
+import { connect, saveJson } from './lib-usage.mjs';
+const page = await connect();
+await openSettings(page); await delay(900);
+await clickText(page, '用量统计', { selector: '[role=tab],button,[role=button]', exact: true }); await delay(1200);
+await clickText(page, '适配器', { selector: '[role=tab],button,[role=button]', exact: true }); await delay(1300);
+const s = await page.eval(SNAPSHOT_FN); await page.screenshot('u-05-settings-adapters-tab');
+const d = s.dialogs.map(x=>cleanText(x.text)).join('\n===\n');
+saveJson('explore-settings-adapters.json', { dialog: d.slice(0,9000), buttons: s.buttons.slice(-80).map(b=>({text:b.text.slice(0,100),aria:b.aria,role:b.role,pressed:b.pressed})), inputs: s.inputs });
+console.log('DIALOG TAIL:\n' + d.slice(-5000));
+console.log('BTNS', JSON.stringify(s.buttons.slice(-45).map(b=>((b.aria||'')+' | '+b.text.replace(/\n/g,' ')).slice(0,110))).slice(0,3500));
+console.log('INPUTS', JSON.stringify(s.inputs).slice(0,1000));
+await page.close();

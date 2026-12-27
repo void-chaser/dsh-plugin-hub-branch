@@ -1,0 +1,2 @@
+echo ==ORPHAN_SUMMARY==; grep -E '^ℹ (tests|pass|fail|skipped)' /tmp/sa-scripts-audit/logs/linux-orphan-baseline.log
+echo ==ORPHAN_FAILS==; grep -E '^✖' /tmp/sa-scripts-audit/logs/linux-orphan-baseline.log | head -n 25

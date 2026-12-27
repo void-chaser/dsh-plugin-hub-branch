@@ -1,0 +1,13 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { HP, delay, attach, api, mockLines, summarize, sendPrompt, getSummary } from './driver.mjs';
+const page = await attach();
+const before = mockLines().length;
+let s = await getSummary(page); console.log('summary before:', JSON.stringify({cwd:s.cwd,root:s.projectRoot,counts:s.counts,names:(s.servers||[]).map(x=>x.name)}).slice(0,600));
+const prompt = 'HP5 baseline（本地合成 Provider）。请调用 ws_mcp_list。 [HP_CALL_B64:' + Buffer.from(JSON.stringify({name:'ws_mcp_list',arguments:{}})).toString('base64') + ']';
+const r = await sendPrompt(page, prompt, 'HP-MOCK tool result received'); console.log('send', r.clicked, r.matched, r.body.slice(-600).replace(/\n+/g,' | '));
+const lines = mockLines().slice(before); fs.writeFileSync(path.join(HP,'logs','10-baseline-request.json'), JSON.stringify(lines, null, 2));
+const reqs = lines.filter(l=>l.kind==='request'); console.log('requests', reqs.length); for (const q of reqs) console.log('tools', JSON.stringify(summarize(q.toolNames||[])));
+const att = lines.filter(l=>l.kind==='toolcall-attempt'); console.log('att', JSON.stringify(att));
+const snap = await page.eval(() => document.body.innerText.slice(-1600)); fs.writeFileSync(path.join(HP,'logs','10-baseline-tail.txt'), snap);
+await page.screenshot('10-baseline');
+await page.close();

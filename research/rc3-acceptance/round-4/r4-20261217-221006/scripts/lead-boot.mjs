@@ -1,0 +1,14 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { R4, delay } from './env.mjs';
+import { ensureBrowser, startHost, hostUrl, attachFirstPage, SNAPSHOT_FN } from './lib/ui.mjs';
+const browser = await ensureBrowser();
+const host = await startHost('a');
+console.log('host', host.pid, host.origin, 'browser', browser.port);
+const page = await attachFirstPage(browser.port);
+await page.goto(hostUrl('a'), 3500);
+let snap = await page.eval(SNAPSHOT_FN);
+let shot = await page.screenshot('r4-01-boot-a');
+const out = { at: new Date().toISOString(), host: { pid: host.pid, origin: host.origin }, url: snap.url, title: snap.title, width: snap.width, height: snap.height, dialogs: snap.dialogs.map(d => d.text.slice(0,300)), buttons: snap.buttons.map(b => b.text || b.aria).slice(0,60), body: snap.body.slice(0,2500), events: page.takeEvents(), shot };
+fs.writeFileSync(path.join(R4, 'logs', 'lead-boot-a.json'), JSON.stringify(out, null, 2));
+console.log(JSON.stringify(out, null, 1).slice(0,5000));
+await page.close();

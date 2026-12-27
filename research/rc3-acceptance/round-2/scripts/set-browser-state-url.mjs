@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+const [statePath, logPath] = process.argv.slice(2);
+const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+const log = fs.readFileSync(logPath, 'utf8');
+const match = log.match(/dsh web: (https?:\/\/[^\s]+)/);
+if (!match) throw new Error('No isolated DSH access URL found in log');
+state.dshWebUrl = match[1];
+fs.writeFileSync(statePath, JSON.stringify(state, null, 2), { mode: 0o600 });
+const url = new URL(match[1]);
+console.log(`state URL configured for ${url.origin}${url.pathname} (query redacted)`);

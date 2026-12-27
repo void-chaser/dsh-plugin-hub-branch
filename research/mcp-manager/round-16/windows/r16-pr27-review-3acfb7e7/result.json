@@ -1,0 +1,46 @@
+{
+  "reviewedCommit": "3acfb7e73d8b6ded1afd1d7728e31eb9d11f94dc",
+  "parent": "374f90dc0a09f9680cc767501ac53ccc7acfb74f",
+  "environment": "Windows, Node 24.22.3, temporary DSH_HOME, disabled dummy servers, in-process fetch into real routes, fresh McpStore reads, no network or service process",
+  "control": "Parent quick-add.ts saveForm against candidate server using unchanged legacy request path; not a full parent build",
+  "runFrom": "WORKSPACE/dsh-plugin-hub",
+  "powershell": "$env:TEMP='C:\\Windows\\Temp'; $env:TMP=$env:TEMP; git -C worktrees/r16-mcp-closure show 374f90dc:packages/dsh-mcp-manager/src/client/float/quick-add.ts | & 'D:\\Apps\\Deepseek Harness\\resources\\runtime\\primary-runtime\\dependencies\\node\\bin\\node.exe' --permission '--allow-fs-read=.' '--allow-fs-read=C:\\Windows\\Temp' '--allow-fs-write=C:\\Windows\\Temp' 'research/mcp-manager/round-16/windows/r16-pr27-review-3acfb7e7/probe.mjs'",
+  "observedExitCode": 1,
+  "failure": "AssertionError [ERR_ASSERTION]: project B should retain its own same-name server",
+  "expectedB": "offline-b",
+  "actualB": null,
+  "observed": {
+    "sha": "143a1e093fd26583cf2e3219f997a4d20f8179dfb1a8d402cc396dbbf154217a",
+    "httpOwnPropertyAbsent": true,
+    "scopes": {
+      "global": "reload, strict overwrite, disabled first/last: no calls or writes, partial success, serverCwd: pass",
+      "project": "reload, strict overwrite, disabled first/last: no calls or writes, partial success, serverCwd: pass"
+    },
+    "guard": [
+      {"server":"short","tool":"sv__t","entry":"mcp__my__sv__t","decision":"deny","reason":"ambiguous"},
+      {"server":"short","tool":"sv__t","entry":"ws_mcp_call","decision":"deny","reason":"disabled"},
+      {"server":"long","tool":"t","entry":"mcp__my__sv__t","decision":"deny","reason":"disabled"},
+      {"server":"long","tool":"t","entry":"ws_mcp_call","decision":"deny","reason":"disabled"}
+    ],
+    "lockInjection": {"reads":9,"writes":9,"firstErrorRetained":true,"residue":0},
+    "clientSha": "0c49f2f025f8b1cfff6a37dd36c8819800d0ea36f9c8afc5d60bc6b6b9ab1c9f",
+    "migrations": [
+      {
+        "rev": "parent-client",
+        "wireCalls": [
+          {"method":"POST","scope":"global","cwdA":true,"serverCwdA":false,"code":201},
+          {"method":"DELETE","scope":"project","cwdA":false,"serverCwdA":false,"code":200}
+        ],
+        "A":null, "B":"offline-b", "global":"offline-a"
+      },
+      {
+        "rev": "candidate-client",
+        "wireCalls": [
+          {"method":"POST","scope":"global","cwdA":false,"serverCwdA":true,"code":201},
+          {"method":"DELETE","scope":"project","cwdA":false,"serverCwdA":false,"code":200}
+        ],
+        "A":"offline-a", "B":null, "global":"offline-a"
+      }
+    ]
+  }
+}

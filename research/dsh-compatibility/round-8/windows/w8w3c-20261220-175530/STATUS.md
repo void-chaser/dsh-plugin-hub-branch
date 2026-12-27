@@ -1,0 +1,23 @@
+# W3-C STATUS
+
+- RUN: `w8w3c-20261220-175530`
+- 模式：含有限修复（单 Agent 串行执行；因会话禁用原生子 Agent 工具；不另开 W3-D/W3-E）。
+- 当前阶段：**已完成并停止，交回主控审查。**
+- 输入核验：通过。`main` 干净（`952447f9`），候选工作树 `w8-w3b-fix-20261220-165400` 保持 74 项未动（`POSTFIX_TREE=a62a2539…`），`group-B-w3bfix` 五包及补丁 `23d3018c…` 全部复算一致。
+- 顺带记录：`scripts/data/dir-imports-baseline.json` 在 W3-B Fix 执行 `--write-baseline` 时存在 `dsh-notifier.crossModuleRefs: 132→131`（无 Notifier 源码差异）；`dsh-mcp-manager` 为 `19→20` / `158→159` / `194→195`。本轮未修改基线。
+- 定向测试（全部 exit 0）：
+  - Notifier: 6 文件 / 114 passed（`notifier/unit-tests.log`）
+  - Provider Usage (USG-BUG-01): 3 文件 / 36 passed（`usage/reserved-key-tests.log`）
+  - Verify Isolated: 1 文件 / 34 passed（`verify/unit-tests.log`）
+  - 备注：早期误传空过滤跑全仓 306 文件（`usage/unit-tests.log`, exit 1），已标为 superseded debug。
+- 双 RC 正式采纳槽（`-03`）：
+  - `rc4-all-w3c-03`: init 0 / install 0 / run 0，locks SHA `cfdc8493…`，4 端口全闭，无异常。
+  - `rc3-all-w3c-03`: init 0 / install 0 / run 0，locks SHA `cfdc8493…`，无异常。
+  - 核实：Notifier 关闭外发（raw `config.json` + `history.jsonl` 确认 `systemInvoked=false`、`browserSkippedByConfig=true`），事件 `0→2→3→5` 重启保持 `5`，A→B 归属无泄漏，SSE 无重放（`-02` `maxSeqH1=3`/`replayed=0`）；Usage 保留键 422/400、合法 `prototype` 200、own `__proto__` 重启保持、env 假密钥计数 0；Verify `SKILL.md` 唯一注册。
+  - 环境限制：`pwsh` 在两版均报 `Win32Error: SetNamedSecurityInfoW failed (Win32 5)`，在线审批点击 0→1 未实测。
+- Verify Isolated 实机脚本（`run-verify-isolated-03`，sentinel 未变）：
+  - `01-help` exit 0、`02-rc3-probe-clean` exit 0（含清理）、`03-rc3-controlled-fail` exit 1（含清理）、`04-rc4-version-check` exit 2（诚实拒绝 `0.3.0-rc.4`）。
+- 有限修复判定：**0 项新增产品缺陷需要修复，0 次源码修改，0 次重打包。**
+- 清理：4 个 `-03` 端口无监听、无残留进程、误建 `USER_HOME\.dsh\profiles\verify_test_dbg` 已删除并确认 `EXISTS=False`。
+- 交付：`README.md`、`audit/matrix-summary.json`、`audit/exit-codes.json`、`SHA256SUMS.txt`、更新并回读 `handoff/README.md`。
+- 停止线遵守：未提交/推送/合并/改线上 Issue/发布/关闭 HIGH/进入下一阶段。

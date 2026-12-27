@@ -1,0 +1,31 @@
+import { delay, cleanText } from '../../../scripts/env.mjs';
+import { hostUrl } from '../../../scripts/lib/ui.mjs';
+import { openSettings } from '../../../scripts/lib/flows.mjs';
+import { connect, saveJson, api } from './lib-usage.mjs';
+const page = await connect();
+const log = {};
+try {
+  await page.goto(hostUrl('usage'), 4000);
+  const ad = await api(page, '/api/dsh-provider-usage/adapters.json');
+  log.adapters = { status: ad.status, enabled: ad.json.enabled, host: ad.json.host.map(h => ({ name: h.name, label: h.label, providers: h.providers, source: h.source, file: h.file, enabled: h.enabled })), errors: ad.json.errors, modelProviders: ad.json.modelProviders };
+  const st = await api(page, '/api/dsh-provider-usage/stats?provider=r4mock'); log.stats = st.json;
+  const hi = await api(page, '/api/dsh-provider-usage/history?provider=r4mock&days=7');
+  log.history = { status: hi.status, json: hi.json && { ok: hi.json.ok, adapterName: hi.json.adapterName, error: hi.json.error, range: hi.json.range, panelHtml: hi.json.panelHtml } };
+  const tr = await api(page, '/api/dsh-provider-usage/trend?provider=r4mock&hours=24&byModel=1');
+  log.trend = tr.json && { ok: tr.json.ok, n: tr.json.n, total: tr.json.summary && tr.json.summary.total, lastSeries: tr.json.series && tr.json.series.slice(-1) };
+  console.log('AFTER RESTART enabled', JSON.stringify(ad.json.enabled));
+  console.log('host', JSON.stringify(log.adapters.host));
+  console.log('stats', JSON.stringify({ status: st.json.status, ok: st.json.ok, adapterName: st.json.adapterName, capsuleHtml: st.json.capsuleHtml, fetchedAt: st.json.fetchedAt, lastSuccessAt: st.json.lastSuccessAt }));
+  console.log('history', JSON.stringify(log.history).slice(0, 600));
+  console.log('trend summary', JSON.stringify(log.trend).slice(0, 600));
+  await openSettings(page); await delay(900);
+  const click = async (label) => page.eval((label) => { const d = [...document.querySelectorAll('[role=dialog]')].pop() || document; const b = [...d.querySelectorAll('button')].find(x => x.getBoundingClientRect().width > 0 && (x.innerText||'').trim() === label); if (!b) return false; b.click(); return true; }, label);
+  await click('用量统计'); await delay(1200); await click('适配器'); await delay(1200);
+  const dtext = await page.eval(() => { const d=[...document.querySelectorAll('[role=dialog]')].pop(); return d ? d.innerText : ''; });
+  log.settingsAfterRestart = cleanText(dtext).slice(-2500);
+  await page.screenshot('u-23-after-host-restart-adapters-tab');
+  console.log('SETTINGS AFTER RESTART TAIL', log.settingsAfterRestart.slice(-900));
+  console.log('EVENTS', JSON.stringify(page.takeEvents()).slice(0,800));
+  saveJson('after-host-restart-probe.json', log);
+} catch (e) { log.error = String(e && e.stack || e); saveJson('after-host-restart-probe.json', log); console.log('ERR', log.error); }
+await page.close();

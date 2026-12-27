@@ -1,0 +1,25 @@
+process.env.R4_NS='usage'; process.env.R4_PORT_MIN='9250'; process.env.R4_PORT_MAX='9289';
+const fs=await import('node:fs');
+const { delay, cleanText }=await import('../../../scripts/env.mjs');
+const ui=await import('../../../scripts/lib/ui.mjs');
+const { connect, saveJson, api }=await import('./lib-usage.mjs');
+const { stopHost, startHost, waitPortFree, hostUrl }=ui;
+const before=JSON.parse(fs.readFileSync(new URL('../../../temp/state-usage/host-usage.json',import.meta.url),'utf8'));
+console.log('R4_NS',process.env.R4_NS,'before pid',before.pid,'origin',before.origin);
+if(before.pid!==34808) throw new Error('unexpected host pid '+before.pid);
+const stopped=stopHost('usage',{}); console.log('stopHost',JSON.stringify(stopped)); await delay(800);
+const free=await waitPortFree(9252,20000); console.log('free',free); if(!free) throw new Error('9252 busy');
+const st=await startHost('usage',{port:9252,timeoutMs:90000}); console.log('new host',JSON.stringify(st.state||st));
+const out={stopped,free,newHost:st.state||st};
+let page;
+try { page=await connect(); await page.goto(hostUrl('usage'),3500);
+  const q=s=>api(page,'/api/dsh-provider-usage/trend?provider=r4mock&byModel=1&n=30&hours='+s);
+  out.trend24=(await q(24)).json; out.trend48=(await q(48)).json; out.trend840=(await q(840)).json; out.trend1440=(await q(1440)).json;
+  console.log('TREND24',JSON.stringify(out.trend24&&out.trend24.summary)); console.log('TREND48',JSON.stringify(out.trend48&&out.trend48.summary)); console.log('TREND840',JSON.stringify(out.trend840&&out.trend840.summary)); console.log('TREND1440',JSON.stringify(out.trend1440&&out.trend1440.summary));
+  const rep=await api(page,'/api/dsh-provider-usage/reports'); out.reports=rep.json; console.log('reports',JSON.stringify(out.reports).slice(0,300));
+  const rc=await api(page,'/api/dsh-provider-usage/report-config'); out.reportConfig={provider:rc.json.config.provider,model:rc.json.config.model,push:rc.json.config.push,daily:rc.json.config.daily,weekly:rc.json.config.weekly,monthly:rc.json.config.monthly,prompts:rc.json.config.prompts};
+  const nc=await api(page,'/api/dsh-notifier/config'); out.notifier={revision:nc.json.revision,user:nc.json.user,effectiveAllowKinds:nc.json.effective.allowKinds};
+  const snap=await page.eval(ui.SNAPSHOT_FN); out.bodyTail=cleanText(snap.body).slice(-1000); await page.screenshot('u-29-reports-seeded-restart');
+  saveJson('report-restart.json',out); console.log('saved report-restart.json');
+} catch(e){ out.error=String(e&&e.stack||e); saveJson('report-restart.json',out); console.log('ERR',out.error); process.exitCode=1; }
+if(page) await page.close();

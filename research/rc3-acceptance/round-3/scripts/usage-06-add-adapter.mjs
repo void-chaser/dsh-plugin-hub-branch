@@ -1,0 +1,22 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { ensureBrowser, listPages, Page, hostUrl, clickText } from './lib/ui.mjs';
+import { delay, R3 } from './env.mjs';
+const b = await ensureBrowser(); const origin = new URL(hostUrl('a')).origin; const t = (await listPages(b.port)).find(p => p.url.startsWith(origin));
+const page = await Page.attach(t); await page.setViewport(1280, 900); await delay(300);
+const adapter = path.join(R3, 'scripts', 'r3-usage-adapter.mjs');
+const setInput = await page.eval((v) => { const i=[...document.querySelectorAll('[role=dialog] input.dou-input')].find(x=>x.getBoundingClientRect().width>0); if(!i) return false; i.value = v; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true})); return true; }, adapter);
+console.log('setInput', setInput);
+await page.eval(() => { const b=[...document.querySelectorAll('button')].find(x=>x.getBoundingClientRect().width>0 && x.innerText.trim()==='检测文件'); b?.click(); });
+await delay(1200);
+let txt = await page.eval(() => [...document.querySelectorAll('[role=dialog]')].filter(d=>d.innerText.includes('Settings · Provider Usage'))[0].innerText);
+console.log('AFTER_INSPECT', txt.slice(-1200));
+await page.screenshot('u-10-adapter-inspected', false);
+await page.eval(() => { const b=[...document.querySelectorAll('button')].find(x=>x.getBoundingClientRect().width>0 && x.innerText.trim()==='确认添加'); b?.click(); });
+await delay(1500);
+txt = await page.eval(() => [...document.querySelectorAll('[role=dialog]')].filter(d=>d.innerText.includes('Settings · Provider Usage'))[0].innerText);
+console.log('AFTER_CONFIRM', txt.slice(-1200));
+await page.screenshot('u-11-adapter-added', false);
+const apis = {}; for (const p of ['/api/dsh-provider-usage/stats?provider=r3mock', '/api/dsh-provider-usage/adapters.json', '/api/dsh-provider-usage/health']) { apis[p] = await page.eval(async (p) => { const r=await fetch(p); const t=await r.text(); return { status:r.status, body:t.slice(0,1200) }; }, p); console.log('API', p, apis[p].status, apis[p].body.slice(0,500)); }
+const dir = R3 + '/temp/home-a/@wingsky-1/dsh-provider-usage'; console.log('DIR', fs.existsSync(dir) ? fs.readdirSync(dir) : 'n/a');
+fs.writeFileSync(R3 + '/logs/usage-06-add-adapter.json', JSON.stringify({ txt: txt.slice(-2000), apis }, null, 1));
+await page.close(); process.exit(0);

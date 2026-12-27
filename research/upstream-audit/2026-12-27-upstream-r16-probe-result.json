@@ -1,0 +1,157 @@
+{
+  "upstreamSha": "6e7a4280cf3a091ca8af81f79148988c7739f857",
+  "results": [
+    {
+      "id": "case-1-stdio-with-cwd-A",
+      "wireLog": [
+        {
+          "method": "POST",
+          "url": "/api/dsh-mcp/servers",
+          "bodyCwd": "A",
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "A",
+          "status": 201
+        },
+        {
+          "method": "DELETE",
+          "url": "/api/dsh-mcp/servers?name=example&scope=project",
+          "bodyCwd": null,
+          "queryCwd": null,
+          "hostRootBefore": "A",
+          "hostRootAfter": "A",
+          "status": 200
+        }
+      ],
+      "alerts": [],
+      "after": {
+        "A": null,
+        "B": "offline-b",
+        "C": null,
+        "global": "offline-a"
+      }
+    },
+    {
+      "id": "case-2-stdio-no-cwd",
+      "wireLog": [
+        {
+          "method": "POST",
+          "url": "/api/dsh-mcp/servers",
+          "bodyCwd": null,
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "B",
+          "status": 201
+        },
+        {
+          "method": "DELETE",
+          "url": "/api/dsh-mcp/servers?name=example&scope=project",
+          "bodyCwd": null,
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "B",
+          "status": 200
+        }
+      ],
+      "alerts": [],
+      "after": {
+        "A": "offline-a",
+        "B": null,
+        "C": null,
+        "global": "offline-a"
+      }
+    },
+    {
+      "id": "case-3-http-no-cwd",
+      "wireLog": [
+        {
+          "method": "POST",
+          "url": "/api/dsh-mcp/servers",
+          "bodyCwd": null,
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "B",
+          "status": 201
+        },
+        {
+          "method": "DELETE",
+          "url": "/api/dsh-mcp/servers?name=example&scope=project",
+          "bodyCwd": null,
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "B",
+          "status": 200
+        }
+      ],
+      "alerts": [],
+      "after": {
+        "A": "https://a.example.test/mcp",
+        "B": null,
+        "C": null,
+        "global": "https://a.example.test/mcp"
+      }
+    },
+    {
+      "id": "case-4-cwd-A-but-host-switches-to-B-after-POST",
+      "wireLog": [
+        {
+          "method": "POST",
+          "url": "/api/dsh-mcp/servers",
+          "bodyCwd": "A",
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "A",
+          "status": 201
+        },
+        {
+          "method": "DELETE",
+          "url": "/api/dsh-mcp/servers?name=example&scope=project",
+          "bodyCwd": null,
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "B",
+          "status": 200
+        }
+      ],
+      "alerts": [],
+      "after": {
+        "A": "offline-a",
+        "B": null,
+        "C": null,
+        "global": "offline-a"
+      }
+    },
+    {
+      "id": "case-5-stdio-with-cwd-C",
+      "wireLog": [
+        {
+          "method": "POST",
+          "url": "/api/dsh-mcp/servers",
+          "bodyCwd": "C",
+          "queryCwd": null,
+          "hostRootBefore": "B",
+          "hostRootAfter": "C",
+          "status": 201
+        },
+        {
+          "method": "DELETE",
+          "url": "/api/dsh-mcp/servers?name=example&scope=project",
+          "bodyCwd": null,
+          "queryCwd": null,
+          "hostRootBefore": "C",
+          "hostRootAfter": "C",
+          "status": 400
+        }
+      ],
+      "alerts": [
+        "saveFail:{\"msg\":\"Error: not found: example in USER_HOME\\\\AppData\\\\Local\\\\Temp\\\\upstream-r16-probe-AAwuad\\\\proj-c\\\\.dsh\\\\mcp.json\"}"
+      ],
+      "after": {
+        "A": "offline-a",
+        "B": "offline-b",
+        "C": null,
+        "global": "offline-a"
+      }
+    }
+  ]
+}

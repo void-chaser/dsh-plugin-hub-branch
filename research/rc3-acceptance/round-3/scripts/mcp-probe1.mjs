@@ -1,0 +1,18 @@
+import { ensureBrowser, listPages, Page, hostUrl, SNAPSHOT_FN } from './lib/ui.mjs';
+import { delay } from './env.mjs';
+const b = await ensureBrowser(); const pages = await listPages(b.port);
+const origin = new URL(hostUrl('a')).origin; const t = pages.find(p => p.url.startsWith(origin));
+const page = await Page.attach(t); await page.setViewport(1280, 900); await delay(300);
+const info = await page.eval(() => [...document.querySelectorAll('button')].filter(b => (b.innerText||'').trim().includes('MCP')).map(b => ({t:b.innerText.trim().slice(0,40), aria:b.getAttribute('aria-label'), r: (()=>{const r=b.getBoundingClientRect(); return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)];})()})));
+console.log('mcpBtns', JSON.stringify(info));
+await page.eval(() => { const b = [...document.querySelectorAll('button')].find(b => (b.innerText||'').trim() === 'MCP' || (b.getAttribute('aria-label')||'').includes('MCP')); if (b) b.click(); });
+await delay(500);
+await page.eval(() => { const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='去添加'); if (b) b.click(); });
+await delay(800);
+const snap = await page.eval(SNAPSHOT_FN);
+console.log('BODY', snap.body.slice(-2000));
+console.log('INPUTS', JSON.stringify(snap.inputs.slice(-30)));
+console.log('BTNS', JSON.stringify(snap.buttons.filter(b=>/MCP|添加|服务器|新|导入|全局/i.test(b.text+b.aria)).slice(0,30)));
+console.log('DIALOGS', JSON.stringify(snap.dialogs.map(d=>d.text.slice(0,500))));
+await page.screenshot('m-02-mcp-add-form', false);
+await page.close(); process.exit(0);

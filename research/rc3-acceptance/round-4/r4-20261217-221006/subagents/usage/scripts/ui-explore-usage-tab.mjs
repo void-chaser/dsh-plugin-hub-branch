@@ -1,0 +1,13 @@
+import { delay, cleanText } from '../../../scripts/env.mjs';
+import { SNAPSHOT_FN, clickText } from '../../../scripts/lib/ui.mjs';
+import { openSettings } from '../../../scripts/lib/flows.mjs';
+import { connect, saveJson } from './lib-usage.mjs';
+const page = await connect();
+await openSettings(page); await delay(1000);
+await clickText(page, '用量统计', { selector: '[role=tab],button,[role=button]', exact: true }); await delay(1500);
+const s = await page.eval(SNAPSHOT_FN); await page.screenshot('u-04-settings-usage-tab');
+saveJson('explore-settings-usage.json', { body: cleanText(s.body).slice(6500, 14000), dialogs: s.dialogs.map(d=>cleanText(d.text).slice(0,6000)), buttons: s.buttons.slice(-70).map(b=>({text:b.text.slice(0,100),aria:b.aria,role:b.role,pressed:b.pressed,cls:b.cls})), inputs: s.inputs });
+console.log(cleanText(s.body).slice(6000, 12000));
+console.log('BTNS', JSON.stringify(s.buttons.slice(-50).map(b=>((b.aria||'')+' | '+b.text.replace(/\n/g,' ')).slice(0,100))).slice(0,4000));
+console.log('INPUTS', JSON.stringify(s.inputs).slice(0,1500));
+await page.close();

@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+import { delay } from '../../../scripts/env.mjs';
+import { stopHost, startHost, waitPortFree, portOpen } from '../../../scripts/lib/ui.mjs';
+const before = JSON.parse(fs.readFileSync(new URL('../../../temp/state-usage/host-usage.json', import.meta.url), 'utf8'));
+console.log('before', JSON.stringify(before));
+if (before.pid !== 41164) throw new Error('host pid changed unexpectedly: ' + before.pid);
+const r = stopHost('usage', {});
+console.log('stopHost', JSON.stringify(r));
+await delay(800);
+const free = await waitPortFree(9252, 20000);
+console.log('port 9252 free', free);
+if (!free) throw new Error('port 9252 still busy');
+const st = await startHost('usage', { port: 9252, timeoutMs: 90000 });
+console.log('new host', JSON.stringify(st));
+const out = fs.readFileSync(new URL('../../../temp/state-usage/host-usage.json', import.meta.url), 'utf8');
+console.log('state now', out);

@@ -1,0 +1,15 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { R4, delay } from './env.mjs';
+import { ensureBrowser, attachFirstPage, hostUrl } from './lib/ui.mjs';
+import { dismissOnboarding } from './lib/flows.mjs';
+const b = await ensureBrowser(); const page = await attachFirstPage(b.port); await page.setViewport(1280,900);
+await page.goto(hostUrl('a'), 2500); await delay(1800); await dismissOnboarding(page); await delay(500);
+const before = await page.eval(() => [...document.querySelectorAll('button')].map(e=>({t:(e.innerText||'').trim().slice(0,50),a:e.getAttribute('aria-label')})).filter(e=>e.t||e.a));
+console.log('BEFORE', JSON.stringify(before).slice(0,2500));
+const clicked = await page.eval(() => { const b=document.querySelector('button[aria-label="Choose workspace"]'); if(b){b.click(); return true;} return false; });
+console.log('clicked', clicked); await delay(800);
+const out = await page.eval(() => ({ text: document.body.innerText.slice(0,2000), menu: [...document.querySelectorAll('[role=menu],[role=listbox],[data-radix-popper-content-wrapper], .dsh-menu')].map(x=>(x.innerText||'').slice(0,500)), opts: [...document.querySelectorAll('[role=menuitem],[role=option],button')].map(e=>({t:(e.innerText||'').trim().slice(0,80),a:e.getAttribute('aria-label')})).filter(e=>e.t||e.a).slice(0,60) }));
+console.log(JSON.stringify(out,null,1).slice(0,8000));
+await page.screenshot('r4-08-choose-workspace-menu');
+fs.writeFileSync(path.join(R4,'logs','lead-workspace-menu.json'), JSON.stringify(out,null,2));
+await page.close();

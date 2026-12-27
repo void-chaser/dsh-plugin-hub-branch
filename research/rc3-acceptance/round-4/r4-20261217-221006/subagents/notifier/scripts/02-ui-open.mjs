@@ -1,0 +1,25 @@
+// 02 UI open: dismiss onboarding, open Settings -> 通知中心 -> 通知事件, dump.
+import fs from 'node:fs'; import path from 'node:path';
+import { NLOGS, delay } from './env.mjs';
+import { ensureBrowser, attachFirstPage, hostUrl } from '../../../scripts/lib/ui.mjs';
+import { dismissOnboarding, openSettings, openNotifier, dialogText, apiGet } from './lib/flows.mjs';
+const out = { startedAt: new Date().toISOString(), steps: [] };
+const rec = (name, data) => { out.steps.push({ name, at: new Date().toISOString(), ...data }); console.log('##', name, JSON.stringify(data).slice(0, 1800)); };
+const b = await ensureBrowser();
+const page = await attachFirstPage(b.port); await page.setViewport(1280, 900);
+await page.send('Page.reload', {}); await delay(2500); await delay(1000);
+await dismissOnboarding(page);
+await page.screenshot('n02-after-onboarding');
+await openSettings(page);
+await delay(800);
+const dlg = await dialogText(page); rec('settings', { head: dlg.slice(0, 1200) });
+await page.screenshot('n03-settings');
+await openNotifier(page);
+const d2 = await dialogText(page);
+const ui = await page.eval(() => ({ tabs: [...document.querySelectorAll('[role=tab],button')].filter(e=>e.getBoundingClientRect().width>0).map(e=>(e.innerText||'').trim()).filter(t=>t&&t.length<40).slice(0,120), checks: [...document.querySelectorAll('input[type=checkbox]')].map(i=>({aria:i.getAttribute('aria-label'), checked:i.checked})) }));
+rec('notifier', { tabs: ui.tabs, checks: ui.checks, dialogLen: d2.length, tail: d2.slice(-1500) });
+await page.screenshot('n04-notifier-events');
+rec('events', page.takeEvents());
+fs.writeFileSync(path.join(NLOGS, 'n02-ui-open.json'), JSON.stringify(out, null, 2));
+await page.close();
+console.log('DONE');

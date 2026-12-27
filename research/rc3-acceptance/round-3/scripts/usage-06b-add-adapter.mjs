@@ -1,0 +1,16 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { ensureBrowser, listPages, Page, hostUrl } from './lib/ui.mjs';
+import { delay, R3 } from './env.mjs';
+const b = await ensureBrowser(); const origin = new URL(hostUrl('a')).origin; const t = (await listPages(b.port)).find(p => p.url.startsWith(origin));
+const page = await Page.attach(t); await page.setViewport(1280, 900); await delay(300);
+const adapter = path.join(R3, 'scripts', 'r3-usage-adapter.mjs');
+const setInput = await page.eval((v) => { const i=[...document.querySelectorAll('[role=dialog] input.dou-input')].find(x=>x.getBoundingClientRect().width>0); if(!i) return 'noinput'; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); return 'set:' + i.value; }, adapter);
+console.log('setInput', setInput);
+const state = await page.eval(() => [...document.querySelectorAll('[role=dialog] button')].filter(x=>x.getBoundingClientRect().width>0).map(x=>({t:x.innerText.trim(), disabled:x.disabled})).filter(x=>/检测文件|确认添加|添加适配器/.test(x.t)));
+console.log('btnState', JSON.stringify(state));
+await page.eval(() => { const b=[...document.querySelectorAll('button')].find(x=>x.getBoundingClientRect().width>0 && x.innerText.trim()==='检测文件'); b?.click(); });
+await delay(1200);
+let txt = await page.eval(() => [...document.querySelectorAll('[role=dialog]')].filter(d=>d.innerText.includes('Settings · Provider Usage'))[0].innerText);
+console.log('AFTER_INSPECT', txt.slice(-800));
+await page.screenshot('u-10-adapter-inspected', false);
+await page.close(); process.exit(0);

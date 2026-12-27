@@ -1,0 +1,35 @@
+import { delay, cleanText } from '../../../scripts/env.mjs';
+import { SNAPSHOT_FN } from '../../../scripts/lib/ui.mjs';
+import { connect, saveJson, api, stats, readJsonl, tailLines } from './lib-usage.mjs';
+const dir = process.argv[2];
+const tag = process.argv[3] || 'add';
+const page = await connect();
+await page.eval(() => { if (window.__uFetchTap) return; const orig = window.fetch.bind(window); window.__uFetchTap = []; window.fetch = async (...args) => { const res = await orig(...args); try { const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || ''; const clone = res.clone(); clone.text().then(t => window.__uFetchTap.push({url:u.slice(0,200), status:res.status, body:t.slice(0,4000), at:Date.now()})).catch(()=>{}); } catch {} return res; }; });
+const set = await page.eval((file) => { const inp=[...document.querySelectorAll('input')].find(i=>(i.placeholder||'').includes('xxx.mjs')); if(!inp) return {ok:false}; const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'); d.set.call(inp,file); inp.dispatchEvent(new Event('input',{bubbles:true})); inp.dispatchEvent(new Event('change',{bubbles:true})); return {ok:true,value:inp.value}; }, dir);
+console.log('set', JSON.stringify(set)); await delay(300);
+await page.eval(() => { const b=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').trim()==='检测文件'); if(b) b.click(); });
+await delay(1400);
+let s = await page.eval(SNAPSHOT_FN); let t = cleanText(s.body); let card = t.slice(t.indexOf('收起', t.indexOf('用量与报告')));
+saveJson('ui-add-'+tag+'-inspect.json', {card: card.slice(0,1700), buttons: s.buttons.slice(-25).map(b=>({text:b.text.slice(0,80), disabled:b.disabled}))});
+await page.screenshot('u-08-adapter-a-inspected');
+console.log('INSPECTED', card.slice(0,700));
+const okBefore = await page.eval(() => { const b=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').trim()==='确认添加'); return b ? !b.disabled : null; });
+console.log('confirm enabled', okBefore);
+if (!okBefore) { await page.close(); process.exit(2); }
+await page.eval(() => { const b=[...document.querySelectorAll('button')].find(x=>(x.innerText||'').trim()==='确认添加'); if(b) b.click(); });
+await delay(1600);
+await page.screenshot('u-09-adapter-a-added');
+s = await page.eval(SNAPSHOT_FN); t = cleanText(s.body);
+console.log('AFTER ADD BODY TAIL', t.slice(t.indexOf('用量与报告')).slice(-2600));
+const tap = await page.eval(() => window.__uFetchTap || []);
+saveJson('ui-add-'+tag+'-fetch-tap.json', tap);
+console.log('TAP', JSON.stringify(tap.slice(-4)).slice(0,2500));
+const ad = await api(page, '/api/dsh-provider-usage/adapters.json');
+saveJson('ui-add-'+tag+'-adapters.json', ad);
+console.log('ADAPTERS', JSON.stringify(ad.json).slice(0,2000));
+let st=null; for(let i=0;i<15;i++){ st = await api(page, '/api/dsh-provider-usage/stats?provider=r4mock'); if(st.json && st.json.ok) break; await delay(1000); }
+saveJson('ui-add-'+tag+'-stats.json', st);
+console.log('STATS', JSON.stringify(st.json).slice(0,2500));
+await page.screenshot('u-09b-adapter-a-stats');
+console.log('HITS', JSON.stringify(tailLines('usage-adapter-data.jsonl', 6)).slice(0,1200));
+await page.close();

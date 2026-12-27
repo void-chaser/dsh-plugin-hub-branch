@@ -1,0 +1,14 @@
+import { ensureBrowser, listPages, Page, hostUrl } from './lib/ui.mjs';
+import { R3, delay as d } from './env.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+const browser = await ensureBrowser();
+const pages = await listPages(browser.port);
+const target = pages.find(p => p.url === 'about:blank');
+const page = await Page.attach(target); await page.setViewport(1280,900);
+await page.goto(hostUrl('a'), 3000);
+const snap = await page.eval(() => ({ url: location.origin, title: document.title, body: document.body.innerText.slice(0,1200), dialogs: [...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText.slice(0,150)) }));
+console.log(JSON.stringify(snap).slice(0,2500));
+fs.writeFileSync(path.join(R3,'logs','ui-after-mock-restart.json'), JSON.stringify(snap,null,1));
+await page.screenshot('s-00-after-mock-restart', false);
+console.log('TARGET', target.id);

@@ -1,0 +1,15 @@
+import { delay, cleanText } from '../../../scripts/env.mjs';
+import { hostUrl, SNAPSHOT_FN } from '../../../scripts/lib/ui.mjs';
+import { connect, saveJson } from './lib-usage.mjs';
+const page = await connect();
+await page.goto(hostUrl('usage'), 3500);
+const s = await page.eval(SNAPSHOT_FN);
+console.log('TITLE', s.title);
+console.log('URL', s.url);
+console.log('BODY', cleanText(s.body).slice(0, 1800));
+console.log('BUTTONS', JSON.stringify(s.buttons.filter(b => /模型|用量|发送|新建|会话|继续|新/.test((b.aria||'')+(b.text||''))).slice(0,60)).slice(0,3000));
+console.log('INPUTS', JSON.stringify(s.inputs).slice(0,1000));
+console.log('DIALOGS', JSON.stringify(s.dialogs).slice(0,300));
+saveJson('probe-home-before-multi.json', { title: s.title, body: cleanText(s.body).slice(0,3000), buttons: s.buttons.slice(0,80), inputs: s.inputs });
+await page.screenshot('u-25-home-before-multi');
+await page.close();

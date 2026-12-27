@@ -1,0 +1,37 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ensureBrowser, listPages, Page, hostUrl, SNAPSHOT_FN, clickText, clickSelector } from './lib/ui.mjs';
+import { delay, R3, NODE } from './env.mjs';
+const b = await ensureBrowser(); const origin = new URL(hostUrl('a')).origin;
+const pages = await listPages(b.port); const t = pages.find(p => p.url.startsWith(origin));
+if (!t) throw new Error('app tab not found');
+const page = await Page.attach(t); await page.setViewport(1280, 900); await delay(300);
+const log = {};
+// open MCP panel if needed
+await page.eval(() => { const hasTab = [...document.querySelectorAll('button.dm-tab')].some(x => x.innerText.includes('快速接入')); if (!hasTab) { const f = document.querySelector('button.dm-float'); if (f) f.click(); } });
+await delay(400);
+await clickText(page, '快速接入', { selector: 'button', exact: true }); await delay(500);
+let snap = await page.eval(SNAPSHOT_FN);
+log.fieldsAfterTab = await page.eval(() => ['#dm-f-name','#dm-f-scope','#dm-f-transport','#dm-f-command','#dm-f-args','#dm-f-env','#dm-f-cwd'].map(s => { const e = document.querySelector(s); return e ? { sel: s, tag: e.tagName, value: e.value, visible: e.getBoundingClientRect().height > 0 } : null; }));
+console.log('FIELDS', JSON.stringify(log.fieldsAfterTab));
+const MCP_LOG = path.join(R3, 'temp', 'mcp', 'echo-calls.jsonl'); fs.mkdirSync(path.dirname(MCP_LOG), { recursive: true }); fs.writeFileSync(MCP_LOG, '');
+log.mcpLogFile = MCP_LOG;
+const setv = async (sel, v) => page.eval((sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, sel, v);
+await setv('#dm-f-name', 'r3-echo'); await setv('#dm-f-scope', 'global'); await setv('#dm-f-transport', 'stdio');
+await setv('#dm-f-command', NODE); await setv('#dm-f-args', path.join(R3, 'scripts', 'mock-mcp-echo.mjs'));
+await setv('#dm-f-env', 'MCP_MARKER=r3g\nMCP_LOG=' + MCP_LOG);
+await setv('#dm-f-cwd', path.join(R3, 'temp', 'cwd-a'));
+log.formBeforeSave = await page.eval(() => ({ name: document.querySelector('#dm-f-name').value, scope: document.querySelector('#dm-f-scope').value, checked: document.querySelector('#dm-f-enabled').checked }));
+await page.screenshot('m-03-mcp-form-filled', false);
+// trusted click on the 保存 button inside the form
+const rect = await page.eval(() => { const bs = [...document.querySelectorAll('button.dm-primary')].filter(x => x.innerText.trim() === '保存'); if (!bs.length) return null; const b = bs[bs.length - 1]; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+log.saveRect = rect;
+if (rect) await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(rect.x), y: Math.round(rect.y), button: 'left', clickCount: 1 }), await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(rect.x), y: Math.round(rect.y), button: 'left', clickCount: 1 });
+await delay(1500);
+const after = await page.eval(() => ({ bodyTail: document.body.innerText.slice(-1500), alert: window.__lastAlert ?? null }));
+console.log('AFTER_SAVE', after.bodyTail.slice(-800));
+log.serversApi = await page.eval(async () => { const r = await fetch('/api/dsh-mcp/servers'); return { status: r.status, body: await r.text() }; });
+console.log('API', log.serversApi.status, log.serversApi.body.slice(0, 1500));
+await page.screenshot('m-04-mcp-after-save', false);
+fs.writeFileSync(path.join(R3, 'logs', 'mcp-01-add.json'), JSON.stringify(log, null, 1));
+await page.close(); process.exit(0);

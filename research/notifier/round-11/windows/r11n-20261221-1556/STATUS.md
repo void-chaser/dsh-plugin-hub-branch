@@ -1,0 +1,21 @@
+# Round 11 Windows Notifier 验收批次状态
+
+- **批次目录**: `WORKSPACE/dsh-plugin-hub\research\notifier\round-11\windows\r11n-20261221-1556\`
+- **状态**: `COMPLETED_PENDING_LEAD_REVIEW`
+- **主线阶段**: 第三阶段（逐个插件业务专项维护）— Notifier 专项首轮验收
+- **验收对象**: `@wingsky-1/dsh-notifier@0.2.13`（冻结原包，单包离线安装）
+- **宿主环境**: Windows 原生 · DSH `0.3.0-rc.4`（隔离临时 `HOME`/`USERPROFILE`/`DSH_HOME`/profile/Edge CDP）
+- **候选身份**:
+  - `main` HEAD: `952447f9eda5ad6f388d12484fc1238dfe413d06`（干净，只读未改）
+  - `r9-min` HEAD: `952447f9eda5ad6f388d12484fc1238dfe413d06`（detached，75 M + 12 未跟踪，只读未改）
+  - `r9-min` full Git tree: `058cb058f0258bce7c1da715727a9d668501283b`（完全匹配）
+  - Notifier 原包 SHA-256: `a6cffc973eb96fcfff686737d97dfaf544a64041f23c7492facde696cbd25f55`（172/172 成员匹配）
+- **执行结果摘要**:
+  - 已确认可复现产品缺陷: **3 项**（`NTF-BUG-01` / #20、`NTF-BUG-02`、`NTF-BUG-03`）
+    - `NTF-BUG-01`（P2/P3，`F-R4-NOTIFIER-01` / #20 仍未修复）: 全局「发送测试通知」4/4 场景复现归档后界面不自动刷新。
+    - `NTF-BUG-02`（P2，Windows 新增确认）: `bell` 音色硬编码 `C:\Windows\Media\Windows Chimes.wav`，本机不存在且无回退，只响不弹返回 `skipped (reasonSkipEnvironment)`，弹+响则 toast 静音且无自播。
+    - `NTF-BUG-03`（P3，Windows 新增确认）: `chime` 音色主候选 `C:\Windows\Media\Windows Chord.wav` 本机不存在，静默回退至 `Windows Notify System Generic.wav`（实际应为 `chord.wav`）。
+  - 核心主链（审批允许/拒绝及执行次数、提问及回传、并发多会话 A/B 归属、取消/中止、错误不误报完成、免打扰及豁免、可见性抑制、音频节流、渠道隔离、SSE 重连补拉/缺口、重启持久化、HTTP 405/403 围栏）均已实测通过。
+  - 未触碰 `HKCU` 注册表（未启动 `toast.ps1`）、未播放真实扬声器声音、未修改产品/测试源码、未改动真实用户 profile。
+  - 临时目录（`%TEMP%\r11n-20261221-rc4` / `r11n-20261221-p3`）与所有进程/端口均已确认清理归零。
+- **下一步**: 交回主控独立复核并裁决是否进入 Notifier 最小修复轮，以及是否由用户本人执行桌面 toast/声音人工观察（见 `REPORT.md` 第 7 节）。

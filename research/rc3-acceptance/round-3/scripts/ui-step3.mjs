@@ -1,0 +1,21 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { R3, delay } from './env.mjs';
+import { ensureBrowser, attachFirstPage, SNAPSHOT_FN, clickText } from './lib/ui.mjs';
+const browser = await ensureBrowser();
+const page = await attachFirstPage(browser.port);
+let snap = await page.eval(SNAPSHOT_FN);
+console.log('dialogs before:', snap.dialogs.map(d => d.text.slice(0, 60)));
+if (snap.dialogs.some(d => d.text.startsWith('开始使用'))) { await clickText(page, '关闭'); await delay(800); }
+snap = await page.eval(SNAPSHOT_FN);
+console.log('dialogs after close:', snap.dialogs.length, 'size', snap.width, snap.height);
+await page.screenshot('a-04-main');
+console.log('has plugin btn', snap.buttons.some(b => (b.text||'').trim() === '插件'));
+await clickText(page, '插件');
+await delay(1500);
+snap = await page.eval(SNAPSHOT_FN);
+await page.screenshot('a-05-plugins');
+fs.writeFileSync(path.join(R3, 'logs', 'a-plugins-snapshot.json'), JSON.stringify(snap, null, 2));
+console.log(JSON.stringify({ url: snap.url, title: snap.title, body: snap.body.slice(0, 4000), buttons: snap.buttons.map(b => ({ t: b.text || b.aria, dis: b.disabled })).slice(0, 80), inputs: snap.inputs, dialogs: snap.dialogs.map(d => d.text.slice(0,100)) }, null, 1));
+console.log('events', JSON.stringify(page.takeEvents()));
+await page.close();

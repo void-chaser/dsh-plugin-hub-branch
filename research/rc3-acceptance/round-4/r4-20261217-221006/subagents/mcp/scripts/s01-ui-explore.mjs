@@ -1,0 +1,28 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { R4, delay, slot } from '../../../scripts/env.mjs';
+import { ensureBrowser, listPages, Page, hostUrl, attachFirstPage, SNAPSHOT_FN, writeState } from '../../../scripts/lib/ui.mjs';
+import { dismissOnboarding } from '../../../scripts/lib/flows.mjs';
+const OUT = path.join(R4, 'logs', 'subagents', 'mcp');
+const b = await ensureBrowser(); console.log('browser', JSON.stringify(b));
+let pages = await listPages(b.port); console.log('pages', pages.map(p => ({ id: p.id, url: p.url.replace(/token=[^&]+/, 'token=***') })));
+let page;
+if (!pages.length) throw new Error('no page');
+page = await Page.attach(pages.find(p => p.type === 'page'));
+await page.setViewport(1440, 1000); await delay(300);
+await page.goto(hostUrl('mcp'), 2000);
+let snap = await page.eval(SNAPSHOT_FN);
+fs.writeFileSync(path.join(OUT, 'ui-01-initial-snapshot.json'), JSON.stringify(snap, null, 2));
+console.log('title', snap.title, 'body', snap.body.slice(0, 1200).replace(/\n+/g, ' | '));
+await page.screenshot('01-initial');
+await dismissOnboarding(page);
+await delay(500);
+snap = await page.eval(SNAPSHOT_FN);
+fs.writeFileSync(path.join(OUT, 'ui-02-after-onboarding-snapshot.json'), JSON.stringify(snap, null, 2));
+console.log('after onboarding body', snap.body.slice(0, 1800).replace(/\n+/g, ' | '));
+console.log('buttons', snap.buttons.map(b => (b.aria || b.text || '').slice(0, 40)).filter(Boolean).slice(0, 60).join(' / '));
+await page.screenshot('02-after-onboarding');
+console.log('events', JSON.stringify(page.takeEvents()).slice(0, 1500));
+// attach id for next scripts
+const target = (await listPages(b.port)).find(p => p.type === 'page');
+writeState('ui-target', { id: target.id, urlSansQuery: (() => { const u = new URL(target.url); return u.origin + u.pathname; })() });
+await page.close();

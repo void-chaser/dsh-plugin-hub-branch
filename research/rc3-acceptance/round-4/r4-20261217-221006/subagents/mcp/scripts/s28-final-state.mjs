@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import { attach, api, sleep } from './mcp-lib.mjs';
+const S=JSON.parse(fs.readFileSync('WORKSPACE/dsh-plugin-hub/research/rc3-acceptance/round-4/r4-20261217-221006/temp/state-mcp/prep.json','utf8'));
+const HOME='WORKSPACE/dsh-plugin-hub/research/rc3-acceptance/round-4/r4-20261217-221006/temp/home-mcp';
+await sleep(1500); const page=await attach(); let r=await api(page,'/api/dsh-mcp/servers'); let s=r.json.summary||r.json;
+console.log('final server statuses', s.servers.map(x=>x.name+':'+x.scope+':'+x.status).join(', '));
+console.log('counts', JSON.stringify(s.counts));
+const gp=HOME+'/@wingsky-1/dsh-mcp-manager/mcp.json'; const pp=S.dirs.P+'/.dsh/@wingsky-1/dsh-mcp-manager/mcp.json';
+const g=JSON.parse(fs.readFileSync(gp,'utf8')).servers; const p=JSON.parse(fs.readFileSync(pp,'utf8')).servers;
+console.log('global',g.map(x=>x.name+' cwd='+x.cwd).join(' ; '));
+console.log('project has rename-me-2?', p.some(x=>x.name==='rename-me-2'), 'n=',p.length);
+let h=await api(page,'/api/dsh-mcp/health'); console.log('health', JSON.stringify(h.json).slice(0,300));
+await page.close();

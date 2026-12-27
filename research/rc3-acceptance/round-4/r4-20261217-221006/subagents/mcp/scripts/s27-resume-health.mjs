@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import { attach, api, saveJson, sleep } from './mcp-lib.mjs';
+const S=JSON.parse(fs.readFileSync('WORKSPACE/dsh-plugin-hub/research/rc3-acceptance/round-4/r4-20261217-221006/temp/state-mcp/prep.json','utf8'));
+const page=await attach();
+let r=await api(page,'/api/dsh-mcp/health'); console.log('health', r.status, JSON.stringify(r.json).slice(0,500));
+r=await api(page,'/api/dsh-mcp/resume','POST',{cwd:S.dirs.P}); console.log('resume cwd P', r.status, r.text.slice(0,300));
+r=await api(page,'/api/dsh-mcp/resume','POST',{}); console.log('resume empty body', r.status, r.text.slice(0,200));
+r=await api(page,'/api/dsh-mcp/resume','POST',[]); console.log('resume array', r.status, r.text.slice(0,200));
+r=await api(page,'/api/dsh-mcp/servers?name=iso-echo&scope=project&cwd='+encodeURIComponent(S.dirs.P),'PATCH',{toolCallTimeoutMs:600}); console.log('patch timeout 600', r.status, JSON.stringify(r.json?.server?.toolCallTimeoutMs??r.json).slice(0,200));
+r=await api(page,'/api/dsh-mcp/servers?name=iso-echo&scope=project&cwd='+encodeURIComponent(S.dirs.P),'PATCH',{toolCallTimeoutMs:15000}); console.log('patch timeout back', r.status, JSON.stringify(r.json?.server?.toolCallTimeoutMs??r.json).slice(0,200));
+console.log('health2', JSON.stringify((await api(page,'/api/dsh-mcp/health')).json).slice(0,400));
+await page.close();

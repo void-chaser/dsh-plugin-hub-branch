@@ -1,0 +1,14 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { R4, delay, cleanText } from '../../../scripts/env.mjs';
+import { ensureBrowser, attachFirstPage, hostUrl, SNAPSHOT_FN } from '../../../scripts/lib/ui.mjs';
+import { dismissOnboarding } from '../../../scripts/lib/flows.mjs';
+const b = await ensureBrowser(); const page = await attachFirstPage(b.port); await page.setViewport(1280, 900);
+console.log('browser', b.port, 'pid', b.pid);
+await page.goto(hostUrl('usage'), 3500); await delay(1800); await dismissOnboarding(page); await delay(500);
+const snap = await page.eval(SNAPSHOT_FN);
+const out = { at: new Date().toISOString(), title: snap.title, url: snap.url, body: cleanText(snap.body).slice(0, 5000), buttons: snap.buttons.slice(0, 80), inputs: snap.inputs, dialogs: snap.dialogs.map(d=>d.text.slice(0,600)), events: page.takeEvents() };
+await page.screenshot('u-00-boot');
+fs.writeFileSync(path.join(R4, 'logs', 'subagents', 'usage', 'ui-00-boot.json'), JSON.stringify(out, null, 2));
+console.log(JSON.stringify(out).slice(0, 7000));
+await page.close();
+process.exit(0);

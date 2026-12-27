@@ -1,0 +1,30 @@
+
+import fs from 'node:fs'; import path from 'node:path';
+import { ensureBrowser, attachByUrl, hostUrl, clickText } from './lib/ui.mjs';
+import { dismissOnboarding, openSettings } from './lib/flows.mjs';
+import { delay, R3 } from './env.mjs';
+const b = await ensureBrowser(); const origin = new URL(hostUrl('a')).origin;
+const page = await attachByUrl(b.port, origin); await page.setViewport(1280, 900); await delay(300);
+await page.send('Page.reload', {}); await delay(2800); await delay(600);
+await dismissOnboarding(page); await openSettings(page); await delay(500);
+const langBtn = await page.eval(() => { const c=[...document.querySelectorAll('button,[role=combobox]')].filter(x=>x.getBoundingClientRect().width>0 && (x.innerText||'').trim()==='中文'); return c.length; });
+console.log('langBtn count', langBtn);
+await page.eval(() => { const c=[...document.querySelectorAll('button,[role=combobox]')].filter(x=>x.getBoundingClientRect().width>0 && (x.innerText||'').trim()==='中文'); c[0]?.click(); });
+await delay(500);
+const menu = await page.eval(() => ({ txt: document.body.innerText.slice(-500), opts: [...document.querySelectorAll('[role=option],[role=menuitem],li,button')].map(x=>(x.innerText||'').trim()).filter(t=>/English/i.test(t)).slice(0,5) }));
+console.log('menu', JSON.stringify(menu).slice(0,800));
+await page.eval(() => { const els=[...document.querySelectorAll('[role=option],[role=menuitem],li,button')].filter(x=>/English/i.test((x.innerText||'').trim())); const t=els[els.length-1]; t?.click(); });
+await delay(1500);
+let body = await page.eval(() => document.body.innerText);
+console.log('ENGLISH?', JSON.stringify({ general:/General/i.test(body), settings:/Settings/i.test(body), appearance:/Appearance/i.test(body), sample: body.slice(0,300) }));
+await page.screenshot('polish-03-english', false);
+fs.writeFileSync(path.join(R3, 'logs', 'ui-polish-language.json'), JSON.stringify({ english: /Settings/.test(body), sample: body.slice(0,500) }, null, 1));
+// switch back
+await page.eval(() => { const c=[...document.querySelectorAll('button,[role=combobox]')].filter(x=>x.getBoundingClientRect().width>0 && /English/.test(x.innerText||'')); c[0]?.click(); });
+await delay(400);
+await page.eval(() => { const els=[...document.querySelectorAll('[role=option],[role=menuitem],li,button')].filter(x=>/中文/.test((x.innerText||'').trim())); const t=els[els.length-1]; t?.click(); });
+await delay(1200);
+body = await page.eval(() => document.body.innerText);
+console.log('BACK TO ZH', /通用设置|设置/.test(body));
+await page.screenshot('polish-07-back-zh', false);
+await page.close(); process.exit(0);

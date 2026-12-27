@@ -1,0 +1,16 @@
+import { delay, cleanText } from '../../../scripts/env.mjs';
+import { SNAPSHOT_FN } from '../../../scripts/lib/ui.mjs';
+import { connect, saveJson, api } from './lib-usage.mjs';
+const page = await connect();
+let s = await page.eval(SNAPSHOT_FN);
+console.log('BEFORE CLOSE dialogs:', s.dialogs.length);
+await page.eval(() => { const d=[...document.querySelectorAll('[role=dialog]')].pop(); if(d){ const b=[...d.querySelectorAll('button')].find(x=>(x.innerText||'').trim()==='关闭'); if(b) b.click(); } });
+await delay(1000);
+s = await page.eval(SNAPSHOT_FN);
+await page.screenshot('u-10-after-adapter-a-float');
+const pill = s.buttons.find(b=>/用量统计/.test(b.aria||''));
+console.log('PILL', JSON.stringify(pill));
+console.log('BODY TAIL', cleanText(s.body).slice(-700));
+saveJson('ui-after-add-a-dom.json', {pill, buttons: s.buttons.slice(0,30).map(b=>({aria:b.aria,text:b.text.slice(0,80)})), bodyTail: cleanText(s.body).slice(-1200)});
+const st = await api(page, '/api/dsh-provider-usage/stats?provider=r4mock'); console.log('stats', st.json.fetchedAt, st.json.status, st.json.capsuleHtml, 'lastSuccessAt', st.json.lastSuccessAt);
+await page.close();

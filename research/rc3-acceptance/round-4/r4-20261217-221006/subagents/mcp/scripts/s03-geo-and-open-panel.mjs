@@ -1,0 +1,26 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { R4, delay } from '../../../scripts/env.mjs';
+import { readState, listPages, Page, hostUrl, SNAPSHOT_FN } from '../../../scripts/lib/ui.mjs';
+const out = path.join(R4, 'logs', 'subagents', 'mcp');
+const b = readState('browser'); const hs = readState('host-mcp');
+const pages = await listPages(b.port);
+const t = pages.find(p => p.type === 'page' && p.url.startsWith(hs.origin));
+if (!t) throw new Error('no host page');
+const page = await Page.attach(t);
+const geo = await page.eval(() => {
+  const sels = ['[data-conversation-scroll]','[data-pane="conversation"]','.pI_x6G_centerCol','[data-composer-seat]','[data-shell-overlay]','[data-dsh-mcp-float]','.dou-float'];
+  const one = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return {tag:el.tagName, id:el.id||null, cls: typeof el.className==='string'?el.className.slice(0,60):null, rect:{x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),bottom:Math.round(r.bottom),right:Math.round(r.right)}, position:s.position, zIndex:s.zIndex, inline:el.getAttribute('style'), ds:{...el.dataset}}; };
+  const found = {}; for (const s of sels) found[s] = [...document.querySelectorAll(s)].filter(e=>e.getBoundingClientRect().width>0).slice(0,4).map(one);
+  const mcp = document.querySelector('[data-dsh-mcp-float], button[aria-label="MCP 管理器"]'); const mr = mcp?.getBoundingClientRect();
+  const stack = mr ? document.elementsFromPoint(mr.x + mr.width/2, mr.y + mr.height/2).slice(0,8).map(e => ({tag:e.tagName, cls: typeof e.className==='string'?e.className.slice(0,50):null, aria:e.getAttribute('aria-label'), text:(e.innerText||'').slice(0,25)})) : [];
+  const paneTree = [...document.querySelectorAll('[data-pane]')].slice(0,20).map(e=>({pane:e.getAttribute('data-pane'), ...one(e)}));
+  return {found, stack, paneTree, htmlSample: document.querySelector('[data-conversation-scroll]')?.outerHTML.slice(0,300)};
+});
+fs.writeFileSync(path.join(out, 'geo-container-probe.json'), JSON.stringify(geo, null, 2));
+const opened = await page.eval(() => { const b = document.querySelector('button[aria-label="MCP 管理器"]'); if (!b) return 'no-btn'; b.click(); return 'clicked'; });
+await delay(800);
+const snap = await page.eval(SNAPSHOT_FN);
+fs.writeFileSync(path.join(out, 'ui-04-mcp-panel-via-jsclick-snapshot.json'), JSON.stringify(snap, null, 2));
+await page.screenshot('04-mcp-panel-via-jsclick');
+console.log(JSON.stringify({opened, body: snap.body.slice(0,2500), dialogs: snap.dialogs, buttons: snap.buttons.filter(b=>/mcp|添加|导入|刷新|关闭/i.test((b.aria||'')+(b.text||''))).slice(0,40)}).slice(0,5000));
+await page.close();

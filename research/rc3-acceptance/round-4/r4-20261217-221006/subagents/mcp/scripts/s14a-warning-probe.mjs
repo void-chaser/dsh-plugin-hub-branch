@@ -1,0 +1,14 @@
+import fs from 'node:fs'; import path from 'node:path';
+import { attach, api, saveJson, sleep, snap } from './mcp-lib.mjs';
+import { hostUrl } from '../../../scripts/lib/ui.mjs';
+const page = await attach();
+await page.goto(hostUrl('mcp'), 1500);
+await sleep(2000);
+let ev = page.takeEvents();
+const sanit = (e)=>e.text.replace(/token=[^&\s]+/g,'token=[redacted]');
+console.log('startupEvents', JSON.stringify(ev.map(sanit)).slice(0,1200));
+let s = await snap(page); console.log('afterReload body', JSON.stringify(s.body.slice(0,200)));
+const cand = await page.eval(() => [...document.querySelectorAll('*')].filter(e=>e.getClientRects().length>0 && (e.innerText||'').trim()==='R4 MCP workspace W').map(e=>({tag:e.tagName, cls:(typeof e.className==='string'?e.className:'').slice(0,80), leaf:e.children.length, aria:e.getAttribute('aria-label'), role:e.getAttribute('role')})).slice(0,15));
+console.log('W candidates', JSON.stringify(cand));
+saveJson('s14-startup-events.json', {ev:ev.map(sanit), body:s.body.slice(0,500), cand});
+await page.close();
